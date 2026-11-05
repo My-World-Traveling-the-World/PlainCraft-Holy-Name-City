@@ -5,4 +5,4 @@ pluginManagement {
         mavenCentral()
     }
 }
-rootProject.name = 'plaincraft-golden-erdtree-sapling'
+rootProject.name = 'plaincraft-ac-nailong-1'

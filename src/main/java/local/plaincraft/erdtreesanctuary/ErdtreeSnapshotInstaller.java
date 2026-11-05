@@ -36,14 +36,14 @@ public final class ErdtreeSnapshotInstaller {
     public static final String FORMAT = "erdtree_snapshot_v1";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Logger LOGGER = LoggerFactory.getLogger(GoldenErdtreeSanctuaryMod.MOD_ID + "/snapshot");
-    private static final String CONFIG_DIRECTORY = "plaincraft_erdtree_snapshot";
+    private static final String CONFIG_DIRECTORY = "plaincraft_ac_nailong_1_snapshot";
     private static final String ACTIVE_DIRECTORY = "active";
     private static final String MANIFEST_FILE = "manifest.json";
-    private static final String MARKER_FILE = "plaincraft_erdtree_snapshot.json";
-    private static final String WAL_FILE = "plaincraft_erdtree_snapshot.wal";
-    public static final String VOXY_IMPORT_DIRECTORY = "plaincraft_erdtree_voxy_import";
-    public static final String VOXY_IMPORT_PENDING = "plaincraft_erdtree_voxy_import.pending";
-    public static final String VOXY_IMPORT_STATE_PROPERTY = "plaincraft.erdtree.voxyImport.state";
+    private static final String MARKER_FILE = "plaincraft_ac_nailong_1_snapshot.json";
+    private static final String WAL_FILE = "plaincraft_ac_nailong_1_snapshot.wal";
+    public static final String VOXY_IMPORT_DIRECTORY = "plaincraft_ac_nailong_1_voxy_import";
+    public static final String VOXY_IMPORT_PENDING = "plaincraft_ac_nailong_1_voxy_import.pending";
+    public static final String VOXY_IMPORT_STATE_PROPERTY = "plaincraft.ac_nailong_1.voxyImport.state";
 
     private ErdtreeSnapshotInstaller() {
     }

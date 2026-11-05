@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 
 public final class SanctuarySavedData extends SavedData {
-    public static final String ID = "plaincraft_erdtree_sanctuary";
+    public static final String ID = "ac_nailong_1_sanctuary";
     private static final int EXTERNAL_HYDROLOGY_VERSION = 1;
     private long seed;
     private int centerX;

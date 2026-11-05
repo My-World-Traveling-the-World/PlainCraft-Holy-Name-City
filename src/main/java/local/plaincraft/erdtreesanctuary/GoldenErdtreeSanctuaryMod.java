@@ -134,12 +134,12 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                             if (level == null) level = context.getSource().getServer().overworld();
                             SanctuaryLayout layout = data(level).initialize(level.getSeed());
                             context.getSource().sendSuccess(() -> Component.literal(
-                                "黄金树圣域中心: X=" + layout.centerX() + " Z=" + layout.centerZ()
+                                "圣名之城中心: X=" + layout.centerX() + " Z=" + layout.centerZ()
                             ), false);
                             return Command.SINGLE_SUCCESS;
                         } catch (RuntimeException exception) {
                             LOGGER.error("Failed to locate the Golden Erdtree sanctuary", exception);
-                            context.getSource().sendFailure(Component.literal("黄金树圣域定位失败，请查看日志。"));
+                            context.getSource().sendFailure(Component.literal("圣名之城定位失败，请查看日志。"));
                             return 0;
                         }
                     }))
@@ -147,7 +147,7 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                     .executes(context -> {
                         ServerPlayer player = context.getSource().getPlayerOrException();
                         ParticleQuality quality = data(context.getSource().getLevel()).particleQuality(player.getUUID());
-                        context.getSource().sendSuccess(() -> Component.literal("圣域粒子画质: " + quality.name()), false);
+                        context.getSource().sendSuccess(() -> Component.literal("圣名之城粒子画质: " + quality.name()), false);
                         return Command.SINGLE_SUCCESS;
                     })
                     .then(qualityCommand("off", ParticleQuality.OFF))
@@ -274,7 +274,7 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
             ServerPlayer player = context.getSource().getPlayerOrException();
             SanctuarySavedData data = data(context.getSource().getLevel());
             data.setParticleQuality(player.getUUID(), quality);
-            context.getSource().sendSuccess(() -> Component.literal("你的圣域粒子画质已设为: " + quality.name()), false);
+            context.getSource().sendSuccess(() -> Component.literal("你的圣名之城粒子画质已设为: " + quality.name()), false);
             return Command.SINGLE_SUCCESS;
         });
     }

@@ -31,9 +31,9 @@ import java.util.UUID;
 public final class VoxyLodSnapshotInstaller {
     public static final String FORMAT = "erdtree_voxy_snapshot_v1";
     public static final String DIRECTORY = "voxy_lod";
-    public static final String MARKER_FILE = "plaincraft_erdtree_voxy_snapshot.json";
+    public static final String MARKER_FILE = "plaincraft_ac_nailong_1_voxy_snapshot.json";
     public static final String DISABLE_FLAG = "disable_voxy_snapshot_injection.flag";
-    private static final String SNAPSHOT_CONFIG_DIRECTORY = "plaincraft_erdtree_snapshot";
+    private static final String SNAPSHOT_CONFIG_DIRECTORY = "plaincraft_ac_nailong_1_snapshot";
     private static final String MANIFEST_FILE = "manifest.json";
     private static final int MAPPINGS_MAGIC = 0x45564D31;
     private static final int SECTIONS_MAGIC = 0x45565331;

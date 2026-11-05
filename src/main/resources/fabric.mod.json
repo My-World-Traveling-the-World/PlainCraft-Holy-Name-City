@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "id": "plaincraft_erdtree_sanctuary",
+  "id": "ac_nailong_1",
   "version": "${version}",
-  "name": "PlainCraft Golden Erdtree Sanctuary",
-  "description": "Injects prebuilt Golden Erdtree terrain and center-relative Voxy LOD snapshots into new worlds before players enter, with fast binary MCA relocation.",
+  "name": "圣名之城",
+  "description": "圣名之城：在玩家进入之前把预制的 MCA 地形快照与中心相对的 Voxy LOD 远景数据注入新世界（文件级二进制重定位，不生成程序化地形）。Injects prebuilt MCA terrain and center-relative Voxy LOD snapshots into new worlds before players enter, with fast binary relocation.",
   "authors": ["Plain Craft"],
   "environment": "*",
   "entrypoints": {

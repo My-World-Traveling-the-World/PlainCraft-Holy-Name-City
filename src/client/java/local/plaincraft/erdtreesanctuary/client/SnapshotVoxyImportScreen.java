@@ -6,7 +6,7 @@ import net.minecraft.network.chat.Component;
 
 final class SnapshotVoxyImportScreen extends Screen {
     SnapshotVoxyImportScreen() {
-        super(Component.literal("正在写入黄金树远景数据"));
+        super(Component.literal("正在写入圣名之城远景数据"));
     }
 
     @Override
