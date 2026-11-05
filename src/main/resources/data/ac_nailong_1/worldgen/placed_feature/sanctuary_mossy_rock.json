@@ -1,0 +1,9 @@
+{
+  "feature": "ac_nailong_1:sanctuary_mossy_rock",
+  "placement": [
+    {"type":"minecraft:rarity_filter","chance":10},
+    {"type":"minecraft:in_square"},
+    {"type":"minecraft:heightmap","heightmap":"MOTION_BLOCKING"},
+    {"type":"minecraft:biome"}
+  ]
+}

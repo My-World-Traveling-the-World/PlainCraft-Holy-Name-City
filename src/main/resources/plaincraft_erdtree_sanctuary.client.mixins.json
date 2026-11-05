@@ -1,7 +1,0 @@
-{
-  "required": false,
-  "package": "local.plaincraft.erdtreesanctuary.client.mixin",
-  "compatibilityLevel": "JAVA_21",
-  "client": [],
-  "injectors": { "defaultRequire": 0 }
-}

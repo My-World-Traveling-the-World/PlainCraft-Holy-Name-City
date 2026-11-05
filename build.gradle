@@ -15,7 +15,6 @@ repositories {
 def instanceMods = file('D:/minecraft/Plain Craft Launcher 2/.minecraft/versions/【云游四海】WAYFARING/mods')
 def terraBlenderJar = fileTree(instanceMods) { include '*TerraBlender*.jar' }.singleFile
 def biomesOPlentyJar = fileTree(instanceMods) { include '*BiomesOPlenty*.jar' }.singleFile
-def saplingJar = fileTree(instanceMods) { include '*plaincraft-golden-erdtree-sapling*.jar' }.singleFile
 def hugeTreesJar = fileTree(instanceMods) { include '*tanshugetrees-fabric-rebuild*.jar' }.singleFile
 def glitchCoreJar = fileTree(instanceMods) { include '*GlitchCore*.jar' }.singleFile
 def clothConfigJar = fileTree(instanceMods) { include '*cloth-config*.jar' }.singleFile
@@ -28,7 +27,6 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
     modImplementation files(terraBlenderJar)
     modImplementation files(biomesOPlentyJar)
-    modImplementation files(saplingJar)
     modRuntimeOnly files(hugeTreesJar)
     modRuntimeOnly files(glitchCoreJar)
     modRuntimeOnly files(clothConfigJar)
@@ -57,7 +55,7 @@ java {
 loom {
     splitEnvironmentSourceSets()
     mods {
-        plaincraft_erdtree_sanctuary {
+        ac_nailong_1 {
             sourceSet sourceSets.main
             sourceSet sourceSets.client
         }

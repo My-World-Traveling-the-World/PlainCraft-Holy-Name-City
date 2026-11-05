@@ -1,8 +1,8 @@
 {
   "replace": false,
   "values": [
-    "plaincraft_erdtree_sanctuary:erdtree_sanctuary",
-    "plaincraft_erdtree_sanctuary:erdtree_sanctuary_outer",
-    "plaincraft_erdtree_sanctuary:erdtree_sanctuary_transition"
+    "ac_nailong_1:erdtree_sanctuary",
+    "ac_nailong_1:erdtree_sanctuary_outer",
+    "ac_nailong_1:erdtree_sanctuary_transition"
   ]
 }
