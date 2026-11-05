@@ -1,0 +1,10 @@
+{
+  "biome.plaincraft_erdtree_sanctuary.erdtree_sanctuary": "黄金树圣域",
+  "biome.plaincraft_erdtree_sanctuary.erdtree_sanctuary_core": "黄金树圣域·圣树之庭",
+  "biome.plaincraft_erdtree_sanctuary.erdtree_sanctuary_outer": "黄金树圣域·外围林地",
+  "biome.plaincraft_erdtree_sanctuary.erdtree_sanctuary_transition": "黄金树圣域·自然过渡带",
+  "key.plaincraft_erdtree_sanctuary.settings": "打开黄金树圣域设置",
+  "key.categories.plaincraft_erdtree_sanctuary": "黄金树圣域",
+  "screen.plaincraft_erdtree_sanctuary.settings": "黄金树圣域粒子画质",
+  "screen.plaincraft_erdtree_sanctuary.hint": "为当前玩家选择独立的粒子效果档位"
+}

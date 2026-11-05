@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "plaincraft_erdtree_sanctuary",
+  "version": "${version}",
+  "name": "PlainCraft Golden Erdtree Sanctuary",
+  "description": "Injects prebuilt Golden Erdtree terrain and center-relative Voxy LOD snapshots into new worlds before players enter, with fast binary MCA relocation.",
+  "authors": ["Plain Craft"],
+  "environment": "*",
+  "entrypoints": {
+    "main": ["local.plaincraft.erdtreesanctuary.GoldenErdtreeSanctuaryMod"],
+    "client": ["local.plaincraft.erdtreesanctuary.client.GoldenErdtreeSanctuaryClient"]
+  },
+  "mixins": [
+    "plaincraft_erdtree_sanctuary.mixins.json",
+    "plaincraft_erdtree_sanctuary.client.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabric-api": "*",
+    "terrablender": ">=4.1.0.0",
+    "biomesoplenty": ">=21.1.0.0",
+    "giant_natural_additions": ">=1.0.0",
+    "plaincraft_erdtree_sapling": ">=1.5.0"
+  },
+  "suggests": {
+    "tanshugetrees": "*"
+  }
+}

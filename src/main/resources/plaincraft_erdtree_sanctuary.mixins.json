@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "local.plaincraft.erdtreesanctuary.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "MultiNoiseBiomeSourceMixin",
+    "BiomeSourceMixin",
+    "ChunkGeneratorMixin",
+    "NoiseBasedChunkGeneratorMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

@@ -1,0 +1,65 @@
+plugins {
+    id 'fabric-loom' version '1.16.3'
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+base { archivesName = project.archives_base_name }
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.fabricmc.net/' }
+}
+
+def instanceMods = file('D:/minecraft/Plain Craft Launcher 2/.minecraft/versions/【云游四海】WAYFARING/mods')
+def terraBlenderJar = fileTree(instanceMods) { include '*TerraBlender*.jar' }.singleFile
+def biomesOPlentyJar = fileTree(instanceMods) { include '*BiomesOPlenty*.jar' }.singleFile
+def saplingJar = fileTree(instanceMods) { include '*plaincraft-golden-erdtree-sapling*.jar' }.singleFile
+def hugeTreesJar = fileTree(instanceMods) { include '*tanshugetrees-fabric-rebuild*.jar' }.singleFile
+def glitchCoreJar = fileTree(instanceMods) { include '*GlitchCore*.jar' }.singleFile
+def clothConfigJar = fileTree(instanceMods) { include '*cloth-config*.jar' }.singleFile
+def giantNaturalAdditionsJar = fileTree(instanceMods) { include 'giant_natural_additions*.jar' }.singleFile
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    modImplementation files(terraBlenderJar)
+    modImplementation files(biomesOPlentyJar)
+    modImplementation files(saplingJar)
+    modRuntimeOnly files(hugeTreesJar)
+    modRuntimeOnly files(glitchCoreJar)
+    modRuntimeOnly files(clothConfigJar)
+    modRuntimeOnly files(giantNaturalAdditionsJar)
+    runtimeOnly "net.jodah:typetools:0.6.3"
+    runtimeOnly "com.electronwill.night-config:core:3.6.7"
+    runtimeOnly "com.electronwill.night-config:toml:3.6.7"
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+    options.encoding = 'UTF-8'
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        plaincraft_erdtree_sanctuary {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}

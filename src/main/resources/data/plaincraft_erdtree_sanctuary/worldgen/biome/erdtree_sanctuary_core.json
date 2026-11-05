@@ -1,0 +1,25 @@
+{
+  "carvers": {"air":"biomesoplenty:origin_cave"},
+  "downfall": 0.55,
+  "effects": {
+    "fog_color": 15132646,
+    "foliage_color": 10797121,
+    "grass_color": 12701813,
+    "mood_sound": {"block_search_extent":8,"offset":2.0,"sound":"minecraft:ambient.cave","tick_delay":6000},
+    "music": {"max_delay":18000,"min_delay":8000,"replace_current_music":false,"sound":"biomesoplenty:music.overworld.origin_valley"},
+    "sky_color": 11789823,
+    "water_color": 4223487,
+    "water_fog_color": 329011
+  },
+  "features": [
+    [],[],[],[],[],[],
+    ["minecraft:ore_dirt","minecraft:ore_gravel","minecraft:ore_coal_upper","minecraft:ore_coal_lower","minecraft:ore_iron_upper","minecraft:ore_iron_middle","minecraft:ore_gold","minecraft:ore_redstone","minecraft:ore_diamond"],
+    [],["minecraft:spring_water","minecraft:spring_lava"],
+    ["minecraft:patch_tall_grass_2","minecraft:patch_grass_plain","minecraft:patch_sugar_cane","minecraft:flower_meadow","plaincraft_erdtree_sanctuary:sanctuary_mossy_rock","biomesoplenty:flower_origin_valley"],
+    ["minecraft:freeze_top_layer"]
+  ],
+  "has_precipitation": true,
+  "spawn_costs": {},
+  "spawners": {"ambient":[],"axolotls":[],"creature":[{"type":"minecraft:sheep","maxCount":4,"minCount":2,"weight":10},{"type":"minecraft:allay","maxCount":2,"minCount":1,"weight":2}],"misc":[],"monster":[{"type":"minecraft:spider","maxCount":3,"minCount":2,"weight":40},{"type":"minecraft:zombie","maxCount":3,"minCount":2,"weight":35}],"underground_water_creature":[],"water_ambient":[],"water_creature":[]},
+  "temperature": 0.68
+}

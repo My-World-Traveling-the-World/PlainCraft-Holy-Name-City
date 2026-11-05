@@ -1,0 +1,19 @@
+# Gradle / 构建产物
+build/
+.gradle/
+out/
+*.class
+# 运行目录
+run/
+logs/
+*.log
+# 本机/IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+# 临时
+*.bak
+*.bak-*
+__pycache__/
+*.pyc

@@ -1,0 +1,31 @@
+{
+  "carvers": {"air":"biomesoplenty:origin_cave"},
+  "downfall": 0.68,
+  "effects": {
+    "fog_color": 12637167,
+    "foliage_color": 7058736,
+    "grass_color": 9025344,
+    "mood_sound": {"block_search_extent":8,"offset":2.0,"sound":"minecraft:ambient.cave","tick_delay":6000},
+    "music": {"max_delay":24000,"min_delay":12000,"replace_current_music":false,"sound":"biomesoplenty:music.overworld.origin_valley"},
+    "sky_color": 9289727,
+    "water_color": 3173375,
+    "water_fog_color": 329011
+  },
+  "features": [
+    [],[],[],[],[],[],
+    ["minecraft:ore_dirt","minecraft:ore_gravel","minecraft:ore_coal_upper","minecraft:ore_coal_lower","minecraft:ore_iron_upper","minecraft:ore_iron_middle","minecraft:ore_iron_small","minecraft:ore_gold","minecraft:ore_gold_lower","minecraft:ore_redstone","minecraft:ore_redstone_lower","minecraft:ore_diamond","minecraft:ore_diamond_medium"],
+    [],["minecraft:spring_water","minecraft:spring_lava"],
+    ["minecraft:patch_grass_normal","minecraft:flower_meadow","minecraft:patch_tall_grass","minecraft:patch_sugar_cane","plaincraft_erdtree_sanctuary:sanctuary_mossy_rock"],
+    ["minecraft:freeze_top_layer"]
+  ],
+  "has_precipitation": true,
+  "spawn_costs": {},
+  "spawners": {
+    "ambient":[],"axolotls":[],
+    "creature":[{"type":"minecraft:sheep","maxCount":4,"minCount":2,"weight":8},{"type":"minecraft:cow","maxCount":4,"minCount":2,"weight":6}],
+    "misc":[],
+    "monster":[{"type":"minecraft:spider","maxCount":4,"minCount":4,"weight":100},{"type":"minecraft:zombie","maxCount":4,"minCount":4,"weight":95},{"type":"minecraft:skeleton","maxCount":4,"minCount":4,"weight":100},{"type":"minecraft:creeper","maxCount":4,"minCount":4,"weight":100}],
+    "underground_water_creature":[],"water_ambient":[],"water_creature":[]
+  },
+  "temperature": 0.61
+}

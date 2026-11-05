@@ -1,0 +1,58 @@
+{
+  "structures": [
+    {
+      "structure": "plaincraft_erdtree_sanctuary:gna_giant_oak_tree",
+      "weight": 4
+    },
+    {
+      "structure": "plaincraft_erdtree_sanctuary:gna_big_birch_tree",
+      "weight": 3
+    },
+    {
+      "structure": "plaincraft_erdtree_sanctuary:gna_giant_pine_tree",
+      "weight": 3
+    },
+    {
+      "structure": "plaincraft_erdtree_sanctuary:gna_giant_cherry_blossom_bonsai_tree",
+      "weight": 2
+    },
+    {
+      "structure": "plaincraft_erdtree_sanctuary:gna_giant_jungle_tree",
+      "weight": 2
+    },
+    {
+      "structure": "plaincraft_erdtree_sanctuary:gna_giant_swamp_tree",
+      "weight": 2
+    },
+    {
+      "structure": "plaincraft_erdtree_sanctuary:gna_giant_yellow_tree",
+      "weight": 2
+    },
+    {
+      "structure": "plaincraft_erdtree_sanctuary:gna_giant_bamboo",
+      "weight": 1
+    },
+    {
+      "structure": "plaincraft_erdtree_sanctuary:gna_giant_dead_oak_tree",
+      "weight": 1
+    },
+    {
+      "structure": "plaincraft_erdtree_sanctuary:gna_giant_palm_tree",
+      "weight": 1
+    },
+    {
+      "structure": "plaincraft_erdtree_sanctuary:gna_giant_snow_tree",
+      "weight": 1
+    },
+    {
+      "structure": "plaincraft_erdtree_sanctuary:gna_giant_tree_stump",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 26,
+    "separation": 18,
+    "salt": 18072026
+  }
+}

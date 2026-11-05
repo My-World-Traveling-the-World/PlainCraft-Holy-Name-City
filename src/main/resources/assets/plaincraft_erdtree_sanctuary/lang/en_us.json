@@ -1,0 +1,10 @@
+{
+  "biome.plaincraft_erdtree_sanctuary.erdtree_sanctuary": "Golden Erdtree Sanctuary",
+  "biome.plaincraft_erdtree_sanctuary.erdtree_sanctuary_core": "Golden Erdtree Sanctuary - Sacred Court",
+  "biome.plaincraft_erdtree_sanctuary.erdtree_sanctuary_outer": "Golden Erdtree Sanctuary - Outer Woods",
+  "biome.plaincraft_erdtree_sanctuary.erdtree_sanctuary_transition": "Golden Erdtree Sanctuary - Natural Transition",
+  "key.plaincraft_erdtree_sanctuary.settings": "Open Golden Erdtree Sanctuary Settings",
+  "key.categories.plaincraft_erdtree_sanctuary": "Golden Erdtree Sanctuary",
+  "screen.plaincraft_erdtree_sanctuary.settings": "Sanctuary Particle Quality",
+  "screen.plaincraft_erdtree_sanctuary.hint": "Select your personal particle quality preset"
+}
