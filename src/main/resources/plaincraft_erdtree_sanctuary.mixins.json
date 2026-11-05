@@ -5,8 +5,7 @@
   "mixins": [
     "MultiNoiseBiomeSourceMixin",
     "BiomeSourceMixin",
-    "ChunkGeneratorMixin",
-    "NoiseBasedChunkGeneratorMixin"
+    "ChunkGeneratorMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }
