@@ -60,37 +60,154 @@ public final class ErdtreeSnapshotInstaller {
                     || manifest.boundary_heights == null || manifest.boundary_heights.size() != 32) {
                 return null;
             }
+            int[] golden = goldenCenter(level);
             SanctuaryLayout best = null;
             double bestError = Double.POSITIVE_INFINITY;
             for (int candidateIndex = 0; candidateIndex < 64; candidateIndex++) {
                 SanctuaryLayout candidate = SanctuaryLayout.candidate(level.getSeed(), candidateIndex);
-                double error = 0.0;
-                for (int sample = 0; sample < 32; sample++) {
-                    double angle = sample * Math.PI * 2.0 / 32.0;
-                    int blockX = candidate.centerX() + (int) Math.round(Math.cos(angle) * manifest.transition_outer_radius);
-                    int blockZ = candidate.centerZ() + (int) Math.round(Math.sin(angle) * manifest.transition_outer_radius);
-                    int actual = level.getChunkSource().getGenerator().getBaseHeight(
-                        blockX, blockZ, Heightmap.Types.WORLD_SURFACE_WG,
-                        level, level.getChunkSource().randomState()
-                    );
-                    double difference = actual - manifest.boundary_heights.get(sample);
-                    error += difference * difference;
+                if (!acceptable(candidate, golden)) {
+                    continue;
                 }
+                double error = boundaryError(level, manifest, candidate);
                 if (error < bestError) {
                     bestError = error;
                     best = candidate;
                 }
             }
-            if (best != null) {
-                LOGGER.info("Selected Region-aligned Sanctuary of the Holy Name snapshot center ({}, {}) with boundary RMSE {}.",
-                    best.centerX(), best.centerZ(), String.format("%.2f", Math.sqrt(bestError / 32.0)));
+            if (best == null) {
+                // 方向约束太紧导致一个都不剩时的兜底：只保留「离黄金树至少 5000 格」。
+                for (int candidateIndex = 0; candidateIndex < 64; candidateIndex++) {
+                    SanctuaryLayout candidate = SanctuaryLayout.candidate(level.getSeed(), candidateIndex);
+                    if (golden != null && distance(candidate, golden) < MIN_GOLDEN_SEPARATION) {
+                        continue;
+                    }
+                    double error = boundaryError(level, manifest, candidate);
+                    if (error < bestError) {
+                        bestError = error;
+                        best = candidate;
+                    }
+                }
             }
+            if (best == null) {
+                LOGGER.warn("No Sanctuary of the Holy Name candidate satisfies the separation constraints; using candidate 0.");
+                best = SanctuaryLayout.candidate(level.getSeed(), 0);
+            }
+            LOGGER.info("Selected Region-aligned Sanctuary of the Holy Name snapshot center ({}, {}) with boundary RMSE {}{}",
+                best.centerX(), best.centerZ(), String.format("%.2f", Math.sqrt(bestError / 32.0)),
+                golden == null
+                    ? ""
+                    : ", golden center (" + golden[0] + ", " + golden[1] + ") separation "
+                        + String.format("%.0f", distance(best, golden)));
             return best;
         } catch (Exception exception) {
             LOGGER.warn("Unable to select Sanctuary of the Holy Name snapshot center from boundary signature; climate selection will be used.",
                 exception);
             return null;
         }
+    }
+
+    /**
+     * 圣名之城与黄金树的最小中心距（方块）。
+     *
+     * <p>黄金树半径 2600 + 圣名之城 800 = 3400，5000 保证两者覆盖范围不重叠。</p>
+     */
+    private static final int MIN_GOLDEN_SEPARATION = 5000;
+
+    /** 与黄金树的最小方位角差（90°）。 */
+    private static final double MIN_GOLDEN_ANGLE = Math.PI / 2.0;
+
+    /** 黄金树快照的过渡环外沿半径。 */
+    private static final int GOLDEN_RADIUS = 2600;
+
+    /**
+     * 黄金树快照（golden-erdtree-sanctuary 0.7.17）manifest 里的 32 点边界高度。
+     *
+     * <p>拷成常量是为了在没有装黄金树、或读不到它存档数据时，仍然能按它自己的选点规则
+     * 复算出它在这个世界会落在哪，从而满足「离它至少 5000 格、且不同向」。
+     * 若将来黄金树换了快照，这组数会过时 —— 那只会让避让位置略微偏离，不影响本巨构自身。</p>
+     */
+    private static final int[] GOLDEN_BOUNDARY_HEIGHTS = {
+        63, 72, 63, 63, 63, 123, 98, 67, 64, 63, 63, 63, 64, 89, 63, 83,
+        74, 108, 83, 66, 63, 63, 63, 63, 63, 82, 63, 63, 63, 87, 63, 63
+    };
+
+    /**
+     * 复算黄金树在本世界的中心：按它自己的候选公式取 64 个点，
+     * 用它的边界指纹挑 RMSE 最小的那个 —— 与它 {@code selectLayout} 的判定完全一致。
+     *
+     * @return {@code {centerX, centerZ}}；异常时返回 {@code null}（那就不做避让）
+     */
+    private static int[] goldenCenter(ServerLevel level) {
+        try {
+            int[] best = null;
+            double bestError = Double.POSITIVE_INFINITY;
+            for (int candidateIndex = 0; candidateIndex < 64; candidateIndex++) {
+                SanctuaryLayout candidate = SanctuaryLayout.goldenCandidate(level.getSeed(), candidateIndex);
+                double error = 0.0;
+                for (int sample = 0; sample < 32; sample++) {
+                    double angle = sample * Math.PI * 2.0 / 32.0;
+                    int blockX = candidate.centerX() + (int) Math.round(Math.cos(angle) * GOLDEN_RADIUS);
+                    int blockZ = candidate.centerZ() + (int) Math.round(Math.sin(angle) * GOLDEN_RADIUS);
+                    int actual = level.getChunkSource().getGenerator().getBaseHeight(
+                        blockX, blockZ, Heightmap.Types.WORLD_SURFACE_WG,
+                        level, level.getChunkSource().randomState()
+                    );
+                    double difference = actual - GOLDEN_BOUNDARY_HEIGHTS[sample];
+                    error += difference * difference;
+                }
+                if (error < bestError) {
+                    bestError = error;
+                    best = new int[] { candidate.centerX(), candidate.centerZ() };
+                }
+            }
+            return best;
+        } catch (Exception exception) {
+            LOGGER.warn("Unable to derive the Golden Erdtree center; separation constraints are skipped.", exception);
+            return null;
+        }
+    }
+
+    private static double distance(SanctuaryLayout layout, int[] other) {
+        double dx = (double) layout.centerX() - other[0];
+        double dz = (double) layout.centerZ() - other[1];
+        return Math.hypot(dx, dz);
+    }
+
+    /**
+     * 候选是否满足用户定的三条：离出生点 1 万~1 万 7 千、离黄金树 ≥5000、方向差 ≥90°。
+     */
+    private static boolean acceptable(SanctuaryLayout candidate, int[] golden) {
+        double fromOrigin = Math.hypot((double) candidate.centerX(), (double) candidate.centerZ());
+        // candidate() 已保证区间，但 512 对齐会带来最多 ±362 的偏差，这里放宽同样的量再核一次
+        if (fromOrigin < SanctuaryLayout.MIN_DISTANCE - 512.0 || fromOrigin > SanctuaryLayout.MAX_DISTANCE + 512.0) {
+            return false;
+        }
+        if (golden == null) {
+            return true;
+        }
+        if (distance(candidate, golden) < MIN_GOLDEN_SEPARATION) {
+            return false;
+        }
+        double candidateAngle = Math.atan2((double) candidate.centerZ(), (double) candidate.centerX());
+        double goldenAngle = Math.atan2((double) golden[1], (double) golden[0]);
+        double difference = Math.abs(Math.IEEEremainder(candidateAngle - goldenAngle, Math.PI * 2.0));
+        return difference >= MIN_GOLDEN_ANGLE;
+    }
+
+    private static double boundaryError(ServerLevel level, Manifest manifest, SanctuaryLayout candidate) {
+        double error = 0.0;
+        for (int sample = 0; sample < 32; sample++) {
+            double angle = sample * Math.PI * 2.0 / 32.0;
+            int blockX = candidate.centerX() + (int) Math.round(Math.cos(angle) * manifest.transition_outer_radius);
+            int blockZ = candidate.centerZ() + (int) Math.round(Math.sin(angle) * manifest.transition_outer_radius);
+            int actual = level.getChunkSource().getGenerator().getBaseHeight(
+                blockX, blockZ, Heightmap.Types.WORLD_SURFACE_WG,
+                level, level.getChunkSource().randomState()
+            );
+            double difference = actual - manifest.boundary_heights.get(sample);
+            error += difference * difference;
+        }
+        return error;
     }
 
     private static SanctuaryLayout selectLowReliefLayout(ServerLevel level) {

@@ -42,25 +42,26 @@ public record SanctuaryLayout(long seed, int centerX, int centerZ) {
     /** 旧常量名（原工程 {@code MAX_RADIUS}），即过渡环外沿。 */
     public static final int MAX_RADIUS = TRANSITION_OUTER_RADIUS;
 
-    /** 黄金树中心：原圣域快照以它为原点（{@code template/source_center}）。 */
-    public static final int GOLDEN_ERDTREE_CENTER_X = 14848;
-    public static final int GOLDEN_ERDTREE_CENTER_Z = -9216;
     /**
-     * 本巨构（圣名之城）中心 = 黄金树中心关于世界原点的<b>镜像</b>：
-     * {@code (14848, -9216) -> (-14848, 9216)}。
+     * 候选中心到世界原点的距离范围（方块）。
      *
-     * <p>取镜像而不是原址，是为了与黄金树圣域在同一套整合包里隔开到世界另一边；
-     * 两个坐标都是 512 的整数倍（{@code -14848 = -29 * 512}, {@code 9216 = 18 * 512}），
-     * 因此同时满足 MCA 快照重定位的 Region 对齐校验
-     * （{@code 512 区块 = 32 区块 * 16 方块}）与 Voxy LOD 的五级 LOD 对齐校验
-     * （{@code 32 << (LOD_LEVELS - 1) = 512}）。</p>
+     * <p>需求（2026-11-05 用户拍板）：离出生点 <b>1 万 ~ 1 万 7 千格</b>。
+     * 另外两条约束「离黄金树至少 5000 格」「与黄金树方向相差 90° 以上」
+     * 由 {@link ErdtreeSnapshotInstaller#selectLayout} 过滤候选时施加。
      */
-    public static final int MIRROR_CENTER_X = -GOLDEN_ERDTREE_CENTER_X;
-    public static final int MIRROR_CENTER_Z = -GOLDEN_ERDTREE_CENTER_Z;
+    public static final int MIN_DISTANCE = 10000;
+    public static final int MAX_DISTANCE = 17000;
+
+    /** 与黄金树原版同一套候选哈希盐。 */
+    private static final long CANDIDATE_SALT = 0x455244545245454CL;
+
+    /** 黄金树原版的候选距离区间，用于复算它在本世界的实际中心。 */
+    static final int GOLDEN_MIN_DISTANCE = 10000;
+    static final int GOLDEN_MAX_DISTANCE = 23000;
 
     private static final long MAX_RADIUS_SQUARED = (long) TRANSITION_OUTER_RADIUS * TRANSITION_OUTER_RADIUS;
 
-    /** 不依赖世界种子的固定中心布局。 */
+    /** 不依赖气候采样的默认布局（候选 0）。 */
     public static SanctuaryLayout select(long seed) {
         return candidate(seed, 0);
     }
@@ -68,25 +69,61 @@ public record SanctuaryLayout(long seed, int centerX, int centerZ) {
     /**
      * 与 {@link #select(long)} 等价。
      *
-     * <p>原实现会按气候采样在 64 个候选点里挑最像圣域的一个；本巨构中心由快照唯一决定，
-     * 不再需要气候选点，因此 sampler 只是为了让 {@link SanctuarySavedData} 的旧签名继续可用。
-     * 快照边界签名的匹配（{@link ErdtreeSnapshotInstaller#selectLayout}）同样已退化为
-     * 「取镜像中心」，候选索引被忽略。</p>
+     * <p>真正的最优点位由 {@link ErdtreeSnapshotInstaller#selectLayout} 用快照边界指纹
+     * 在目标世界里挑；这里保留 sampler 只是为了让 {@link SanctuarySavedData} 的旧签名继续可用。</p>
      */
     public static SanctuaryLayout select(long seed, Climate.Sampler sampler) {
         return select(seed);
     }
 
     /**
-     * 取候选中心。
+     * 第 {@code candidate} 个候选中心。
      *
-     * <p><b>候选索引被刻意忽略</b>：中心由 {@link #MIRROR_CENTER_X} /
-     * {@link #MIRROR_CENTER_Z} 固定，所有候选都是同一个点。保留这个签名，是为了让
-     * {@link ErdtreeSnapshotInstaller} 里「遍历候选、按快照边界高度挑最优」的循环
-     * 无需改动即可继续编译运行 —— 它现在等价于对同一个点重复采样，结果恒定。</p>
+     * <p>角度随机、距离在 {@link #MIN_DISTANCE}~{@link #MAX_DISTANCE} 之间按<b>面积</b>均匀
+     * （{@code sqrt} 分布，避免都挤在内圈），坐标按 512 对齐 —— 既满足 MCA 快照重定位的
+     * Region 对齐校验，也满足 Voxy LOD 的五级 LOD 对齐校验（{@code 32 << 4 = 512}）。
+     * 哈希与取模方式与黄金树原版的 {@code candidate()} 一致，只是距离区间不同。</p>
      */
     public static SanctuaryLayout candidate(long seed, int candidate) {
-        return new SanctuaryLayout(seed, MIRROR_CENTER_X, MIRROR_CENTER_Z);
+        return candidate(seed, candidate, MIN_DISTANCE, MAX_DISTANCE);
+    }
+
+    /**
+     * 按黄金树原版的参数算它在本世界的候选中心（距离 1 万~2.3 万）。
+     *
+     * <p>只用来推断黄金树实际落在哪里，好让圣名之城离它足够远且不同向。</p>
+     */
+    public static SanctuaryLayout goldenCandidate(long seed, int candidate) {
+        return candidate(seed, candidate, GOLDEN_MIN_DISTANCE, GOLDEN_MAX_DISTANCE);
+    }
+
+    private static SanctuaryLayout candidate(long seed, int candidate, int minDistance, int maxDistance) {
+        long state = mix(seed ^ CANDIDATE_SALT ^ candidate * 0x9E3779B97F4A7C15L);
+        double angle = unit(state) * Math.PI * 2.0;
+        state = mix(state);
+        double distance = Math.sqrt(unit(state)) * (maxDistance - minDistance) + minDistance;
+        int centerX = (int) Math.round(Math.cos(angle) * distance / 512.0) * 512;
+        int centerZ = (int) Math.round(Math.sin(angle) * distance / 512.0) * 512;
+        return new SanctuaryLayout(seed, centerX, centerZ);
+    }
+
+    /**
+     * 与黄金树原版逐字一致的混合函数（splitmix64 的后半段）。
+     *
+     * <p>注意：原版<b>不</b>先加 0x9E3779B97F4A7C15 这个黄金比例常数，
+     * 加了会得到完全不同的一组候选点 —— 这一点必须和原版保持一样，
+     * 否则无法复算出黄金树到底落在哪，避让约束就失效了。</p>
+     */
+    private static long mix(long value) {
+        value ^= value >>> 30;
+        value *= 0xbf58476d1ce4e5b9L;
+        value ^= value >>> 27;
+        value *= 0x94d049bb133111ebL;
+        return value ^ value >>> 31;
+    }
+
+    private static double unit(long state) {
+        return (state >>> 11) * 0x1.0p-53;
     }
 
     /** 到中心的水平距离（方块）。 */
