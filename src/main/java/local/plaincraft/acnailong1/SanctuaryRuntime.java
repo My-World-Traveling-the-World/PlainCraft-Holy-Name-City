@@ -168,15 +168,20 @@ public final class SanctuaryRuntime {
             long dx = (long) blockX - layout.centerX();
             long dz = (long) blockZ - layout.centerZ();
             long distanceSquared = dx * dx + dz * dz;
-            if (distanceSquared >= 2000L * 2000L) return transitionBiome;
-            if (distanceSquared < 560L * 560L
+            // 分带半径全部按 SanctuaryLayout.CORE_RADIUS 等比缩放。
+            // 原设计（核心 2000 / 过渡外沿 2600）里 560 与 1450 分别是核心的 28% 与 72.5%，
+            // 硬编码原值在半径 700 的圣名之城上会让过渡群系永远不出现。
+            final int coreInner = SanctuaryLayout.CORE_RADIUS * 28 / 100;
+            final int outerEdge = SanctuaryLayout.CORE_RADIUS * 145 / 200;
+            if (distanceSquared >= (long) SanctuaryLayout.CORE_RADIUS * SanctuaryLayout.CORE_RADIUS) return transitionBiome;
+            if (distanceSquared < (long) coreInner * coreInner
                 || layout.fieldKind(blockX, blockZ) != SanctuaryLayout.FieldKind.NONE
                 || layout.riverStrength(blockX, blockZ) > 0.04
                 || layout.flowerFieldStrength(blockX, blockZ) > 0.34) {
                 return coreBiome;
             }
             double forest = layout.forestStrength(blockX, blockZ);
-            if (distanceSquared > 1450L * 1450L || forest > 0.45) return outerBiome;
+            if (distanceSquared > (long) outerEdge * outerEdge || forest > 0.45) return outerBiome;
             if (forest > -0.18) return middleBiome;
             return coreBiome;
         }

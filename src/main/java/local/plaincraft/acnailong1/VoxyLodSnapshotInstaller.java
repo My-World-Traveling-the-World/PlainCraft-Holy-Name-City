@@ -168,7 +168,7 @@ public final class VoxyLodSnapshotInstaller {
         if (!"1.21.1".equals(manifest.minecraft) || manifest.storage_version != 0) {
             throw new IOException("Sanctuary of the Holy Name Voxy LOD snapshot runtime version mismatch");
         }
-        if (manifest.radius != 2600 || manifest.template_center_x != 0 || manifest.template_center_z != 0) {
+        if (manifest.radius != SanctuaryLayout.TRANSITION_OUTER_RADIUS || manifest.template_center_x != 0 || manifest.template_center_z != 0) {
             throw new IOException("Sanctuary of the Holy Name Voxy LOD snapshot geometry mismatch");
         }
         if (!aligned(manifest.source_center_x) || !aligned(manifest.source_center_z)

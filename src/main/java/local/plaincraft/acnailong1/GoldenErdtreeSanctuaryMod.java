@@ -186,7 +186,7 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
             double centerDistance = Math.sqrt(dx * dx + dz * dz);
             double guideX = centerDistance > 1.0 ? -dx / centerDistance * 0.018 : 0.0;
             double guideZ = centerDistance > 1.0 ? -dz / centerDistance * 0.018 : 0.0;
-            int budget = quality.budget() + (centerDistance < 1300.0 ? quality.budget() / 2 : 0);
+            int budget = quality.budget() + (centerDistance < SanctuaryLayout.TRANSITION_OUTER_RADIUS / 2.0 ? quality.budget() / 2 : 0);
             for (int index = 0; index < budget; index++) {
                 double x = player.getX() + random.nextDouble() * 52.0 - 26.0;
                 double z = player.getZ() + random.nextDouble() * 52.0 - 26.0;
@@ -197,13 +197,13 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                     sendParticle(level, player, GOLD_LEAF, x, y + 12.0, z, curlX, -0.018, curlZ);
                 } else if (index % 4 == 1) {
                     sendParticle(level, player, WHITE_GOLD_MOTE, x, y, z, curlX * 0.45, 0.002, curlZ * 0.45);
-                } else if (index % 4 == 2 && centerDistance < 2000.0) {
+                } else if (index % 4 == 2 && centerDistance < SanctuaryLayout.CORE_RADIUS) {
                     sendParticle(level, player, GOLD_SPARK, x, y - 2.0, z, curlX * 0.35, 0.024, curlZ * 0.35);
                 } else {
                     sendParticle(level, player, GOLD_WISP, x, y + 5.0, z, curlX * 1.3, 0.004, curlZ * 1.3);
                 }
             }
-            if (centerDistance < 1000.0 && random.nextInt(4) == 0) {
+            if (centerDistance < SanctuaryLayout.CORE_RADIUS / 2.0 && random.nextInt(4) == 0) {
                 level.sendParticles(player, ParticleTypes.TOTEM_OF_UNDYING, true,
                     player.getX(), player.getY() + 14.0, player.getZ(), 5, 16.0, 18.0, 16.0, 0.02);
             }

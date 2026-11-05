@@ -34,9 +34,9 @@ import net.minecraft.world.level.biome.Climate;
  */
 public record SanctuaryLayout(long seed, int centerX, int centerZ) {
     /** 核心圆半径。与快照 {@code manifest.json} 的 {@code core_radius} 必须一致。 */
-    public static final int CORE_RADIUS = 2000;
+    public static final int CORE_RADIUS = 512;
     /** 过渡环外沿半径。与快照 {@code manifest.json} 的 {@code transition_outer_radius} 必须一致。 */
-    public static final int TRANSITION_OUTER_RADIUS = 2600;
+    public static final int TRANSITION_OUTER_RADIUS = 700;
     /** 旧常量名（原工程 {@code BASE_RADIUS}），保留给仍按两档半径采样的调用方。 */
     public static final int BASE_RADIUS = CORE_RADIUS;
     /** 旧常量名（原工程 {@code MAX_RADIUS}），即过渡环外沿。 */

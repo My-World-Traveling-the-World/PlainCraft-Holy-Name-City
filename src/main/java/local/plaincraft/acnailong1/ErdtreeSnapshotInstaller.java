@@ -301,7 +301,7 @@ public final class ErdtreeSnapshotInstaller {
                     + ", world=" + level.getMinBuildHeight() + ".." + level.getMaxBuildHeight()
             );
         }
-        if (manifest.core_radius != 2000 || manifest.transition_outer_radius != 2600) {
+        if (manifest.core_radius != SanctuaryLayout.CORE_RADIUS || manifest.transition_outer_radius != SanctuaryLayout.TRANSITION_OUTER_RADIUS) {
             throw new IOException("Sanctuary of the Holy Name snapshot radius mismatch");
         }
         if (!"stripped".equals(manifest.structures)) {
