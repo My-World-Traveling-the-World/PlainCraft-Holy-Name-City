@@ -5,9 +5,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.biome.Climate;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
 
 public final class SanctuarySavedData extends SavedData {
     public static final String ID = "ac_nailong_1_sanctuary";
@@ -20,7 +17,6 @@ public final class SanctuarySavedData extends SavedData {
     private String snapshotFormat = "";
     private boolean externalHydrologyInitialized;
     private SanctuaryExternalHydrology externalHydrology = SanctuaryExternalHydrology.empty();
-    private final Map<UUID, ParticleQuality> playerParticleQuality = new HashMap<>();
 
     public static SanctuarySavedData create() {
         return new SanctuarySavedData();
@@ -37,13 +33,6 @@ public final class SanctuarySavedData extends SavedData {
         data.externalHydrologyInitialized = tag.getInt("ExternalHydrologyVersion") == EXTERNAL_HYDROLOGY_VERSION;
         if (data.externalHydrologyInitialized && tag.contains("ExternalHydrology")) {
             data.externalHydrology = SanctuaryExternalHydrology.load(tag.getCompound("ExternalHydrology"));
-        }
-        CompoundTag qualities = tag.getCompound("PlayerParticleQuality");
-        for (String key : qualities.getAllKeys()) {
-            try {
-                data.playerParticleQuality.put(UUID.fromString(key), ParticleQuality.byName(qualities.getString(key)));
-            } catch (IllegalArgumentException ignored) {
-            }
         }
         return data;
     }
@@ -106,15 +95,6 @@ public final class SanctuarySavedData extends SavedData {
         setDirty();
     }
 
-    public ParticleQuality particleQuality(UUID playerId) {
-        return playerParticleQuality.getOrDefault(playerId, ParticleQuality.HIGH);
-    }
-
-    public void setParticleQuality(UUID playerId, ParticleQuality quality) {
-        playerParticleQuality.put(playerId, quality);
-        setDirty();
-    }
-
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putLong("Seed", seed);
@@ -125,9 +105,6 @@ public final class SanctuarySavedData extends SavedData {
         tag.putString("SnapshotFormat", snapshotFormat);
         tag.putInt("ExternalHydrologyVersion", EXTERNAL_HYDROLOGY_VERSION);
         tag.put("ExternalHydrology", externalHydrology.save());
-        CompoundTag qualities = new CompoundTag();
-        playerParticleQuality.forEach((playerId, quality) -> qualities.putString(playerId.toString(), quality.name()));
-        tag.put("PlayerParticleQuality", qualities);
         return tag;
     }
 }

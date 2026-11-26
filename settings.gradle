@@ -5,4 +5,4 @@ pluginManagement {
         mavenCentral()
     }
 }
-rootProject.name = 'plaincraft-ac-nailong-1'
+rootProject.name = 'plaincraft-holy-name-city'

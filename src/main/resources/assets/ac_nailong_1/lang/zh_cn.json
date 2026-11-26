@@ -2,9 +2,5 @@
   "biome.ac_nailong_1.erdtree_sanctuary": "圣名之城",
   "biome.ac_nailong_1.erdtree_sanctuary_core": "圣名之城·圣名之庭",
   "biome.ac_nailong_1.erdtree_sanctuary_outer": "圣名之城·外围林地",
-  "biome.ac_nailong_1.erdtree_sanctuary_transition": "圣名之城·自然过渡带",
-  "key.ac_nailong_1.settings": "打开圣名之城设置",
-  "key.categories.ac_nailong_1": "圣名之城",
-  "screen.ac_nailong_1.settings": "圣名之城粒子画质",
-  "screen.ac_nailong_1.hint": "为当前玩家选择独立的粒子效果档位"
+  "biome.ac_nailong_1.erdtree_sanctuary_transition": "圣名之城·自然过渡带"
 }

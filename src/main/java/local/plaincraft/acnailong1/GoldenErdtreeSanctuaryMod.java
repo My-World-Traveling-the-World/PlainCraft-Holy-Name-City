@@ -6,24 +6,17 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
-import net.fabricmc.fabric.api.particle.v1.FabricParticleTypes;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.particles.SimpleParticleType;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.core.Registry;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.RandomSource;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.Level;
@@ -48,10 +41,6 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
     public static final ResourceKey<Biome> SANCTUARY_TRANSITION_BIOME = ResourceKey.create(
         Registries.BIOME, ResourceLocation.fromNamespaceAndPath(MOD_ID, "erdtree_sanctuary_transition")
     );
-    public static final SimpleParticleType GOLD_LEAF = particle("gold_leaf");
-    public static final SimpleParticleType WHITE_GOLD_MOTE = particle("white_gold_mote");
-    public static final SimpleParticleType GOLD_SPARK = particle("gold_spark");
-    public static final SimpleParticleType GOLD_WISP = particle("gold_wisp");
     private static final SavedData.Factory<SanctuarySavedData> DATA_FACTORY =
         new SavedData.Factory<>(SanctuarySavedData::create, SanctuarySavedData::load, DataFixTypes.LEVEL);
 
@@ -116,98 +105,34 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                 SanctuaryBiomeWriter.apply(chunk, level.getChunkSource().randomState().sampler());
             }
         });
-        ServerTickEvents.END_WORLD_TICK.register(this::tickWorld);
+        ServerTickEvents.END_WORLD_TICK.register(level -> {
+            if (level.dimension() == Level.OVERWORLD && level.getGameTime() % 160 == 0) {
+                playSanctuaryAmbience(level);
+            }
+        });
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
-            dispatcher.register(Commands.literal("ac_nailong_1").then(sanctuaryCommand()));
-            // 兼容旧名：/erdtree sanctuary ... 仍可用；主名已换成 ac_nailong_1。
-            dispatcher.register(Commands.literal("erdtree").then(sanctuaryCommand()));
+            // 两个模组会一起加载，城市不能注册黄金树的命令根。
+            dispatcher.register(Commands.literal("holy_name_city").then(locateCommand()));
+            dispatcher.register(Commands.literal(MOD_ID).then(Commands.literal("sanctuary").then(locateCommand())));
         });
     }
 
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<net.minecraft.commands.CommandSourceStack>
-    sanctuaryCommand() {
-        return Commands.literal("sanctuary")
-            .then(Commands.literal("locate")
-                .requires(source -> source.hasPermission(2))
-                .executes(context -> {
-                    try {
-                        ServerLevel level = context.getSource().getLevel();
-                        if (level == null) level = context.getSource().getServer().overworld();
-                        SanctuaryLayout layout = data(level).initialize(level.getSeed());
-                        context.getSource().sendSuccess(() -> Component.literal(
-                            "圣名之城中心: X=" + layout.centerX() + " Z=" + layout.centerZ()
-                        ), false);
-                        return Command.SINGLE_SUCCESS;
-                    } catch (RuntimeException exception) {
-                        LOGGER.error("Failed to locate the Sanctuary of the Holy Name", exception);
-                        context.getSource().sendFailure(Component.literal("圣名之城定位失败，请查看日志。"));
-                        return 0;
-                    }
-                }))
-            .then(Commands.literal("particles")
-                .executes(context -> {
-                    ServerPlayer player = context.getSource().getPlayerOrException();
-                    ParticleQuality quality = data(context.getSource().getLevel()).particleQuality(player.getUUID());
-                    context.getSource().sendSuccess(() -> Component.literal("圣名之城粒子画质: " + quality.name()), false);
-                    return Command.SINGLE_SUCCESS;
-                })
-                .then(qualityCommand("off", ParticleQuality.OFF))
-                .then(qualityCommand("low", ParticleQuality.LOW))
-                .then(qualityCommand("medium", ParticleQuality.MEDIUM))
-                .then(qualityCommand("high", ParticleQuality.HIGH))
-                .then(qualityCommand("cinematic", ParticleQuality.CINEMATIC)));
+    locateCommand() {
+        return Commands.literal("locate")
+            .requires(source -> source.hasPermission(2))
+            .executes(context -> {
+                ServerLevel level = context.getSource().getServer().overworld();
+                SanctuaryLayout layout = data(level).initialize(level.getSeed());
+                context.getSource().sendSuccess(() -> Component.literal(
+                    "圣名之城中心: X=" + layout.centerX() + " Z=" + layout.centerZ()
+                ), false);
+                return Command.SINGLE_SUCCESS;
+            });
     }
 
     private static String abbreviated(String value) {
         return value == null || value.length() <= 12 ? String.valueOf(value) : value.substring(0, 12);
-    }
-
-    private void tickWorld(ServerLevel level) {
-        if (level.dimension() != Level.OVERWORLD) return;
-        SanctuarySavedData worldData = data(level);
-        spawnSanctuaryParticles(level, worldData);
-        if (level.getGameTime() % 160 == 0) {
-            playSanctuaryAmbience(level);
-        }
-    }
-
-    private void spawnSanctuaryParticles(ServerLevel level, SanctuarySavedData worldData) {
-        SanctuaryLayout layout = data(level).initialize(level.getSeed());
-        RandomSource random = level.random;
-        for (ServerPlayer player : level.players()) {
-            ParticleQuality quality = worldData.particleQuality(player.getUUID());
-            if (quality == ParticleQuality.OFF || level.getGameTime() % quality.interval() != 0) continue;
-            BlockPos playerPos = player.blockPosition();
-            if (!layout.contains(playerPos.getX(), playerPos.getZ())) {
-                continue;
-            }
-            double dx = player.getX() - layout.centerX();
-            double dz = player.getZ() - layout.centerZ();
-            double centerDistance = Math.sqrt(dx * dx + dz * dz);
-            double guideX = centerDistance > 1.0 ? -dx / centerDistance * 0.018 : 0.0;
-            double guideZ = centerDistance > 1.0 ? -dz / centerDistance * 0.018 : 0.0;
-            int budget = quality.budget() + (centerDistance < SanctuaryLayout.TRANSITION_OUTER_RADIUS / 2.0 ? quality.budget() / 2 : 0);
-            for (int index = 0; index < budget; index++) {
-                double x = player.getX() + random.nextDouble() * 52.0 - 26.0;
-                double z = player.getZ() + random.nextDouble() * 52.0 - 26.0;
-                double y = player.getY() + 4.0 + random.nextDouble() * 28.0;
-                double curlX = guideX + (random.nextDouble() - 0.5) * 0.018;
-                double curlZ = guideZ + (random.nextDouble() - 0.5) * 0.018;
-                if (index % 4 == 0) {
-                    sendParticle(level, player, GOLD_LEAF, x, y + 12.0, z, curlX, -0.018, curlZ);
-                } else if (index % 4 == 1) {
-                    sendParticle(level, player, WHITE_GOLD_MOTE, x, y, z, curlX * 0.45, 0.002, curlZ * 0.45);
-                } else if (index % 4 == 2 && centerDistance < SanctuaryLayout.CORE_RADIUS) {
-                    sendParticle(level, player, GOLD_SPARK, x, y - 2.0, z, curlX * 0.35, 0.024, curlZ * 0.35);
-                } else {
-                    sendParticle(level, player, GOLD_WISP, x, y + 5.0, z, curlX * 1.3, 0.004, curlZ * 1.3);
-                }
-            }
-            if (centerDistance < SanctuaryLayout.CORE_RADIUS / 2.0 && random.nextInt(4) == 0) {
-                level.sendParticles(player, ParticleTypes.TOTEM_OF_UNDYING, true,
-                    player.getX(), player.getY() + 14.0, player.getZ(), 5, 16.0, 18.0, 16.0, 0.02);
-            }
-        }
     }
 
     private void playSanctuaryAmbience(ServerLevel level) {
@@ -223,28 +148,8 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
         }
     }
 
-    private static void sendParticle(ServerLevel level, ServerPlayer player, SimpleParticleType type,
-                                     double x, double y, double z, double velocityX, double velocityY, double velocityZ) {
-        level.sendParticles(player, type, true, x, y, z, 0, velocityX, velocityY, velocityZ, 1.0);
-    }
-
-    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<net.minecraft.commands.CommandSourceStack>
-    qualityCommand(String name, ParticleQuality quality) {
-        return Commands.literal(name).executes(context -> {
-            ServerPlayer player = context.getSource().getPlayerOrException();
-            SanctuarySavedData data = data(context.getSource().getLevel());
-            data.setParticleQuality(player.getUUID(), quality);
-            context.getSource().sendSuccess(() -> Component.literal("你的圣名之城粒子画质已设为: " + quality.name()), false);
-            return Command.SINGLE_SUCCESS;
-        });
-    }
-
     public static SanctuarySavedData data(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(DATA_FACTORY, SanctuarySavedData.ID);
     }
 
-    private static SimpleParticleType particle(String path) {
-        return Registry.register(BuiltInRegistries.PARTICLE_TYPE,
-            ResourceLocation.fromNamespaceAndPath(MOD_ID, path), FabricParticleTypes.simple());
-    }
 }
