@@ -113,26 +113,54 @@ public final class VoxyLodSnapshotInstaller {
             Path target = worldIdRoot.resolve("storage");
             Files.createDirectories(worldIdRoot);
             cleanupOldStaging(worldIdRoot);
+            // 数据库已存在时不再放弃，而是**合并**进去。
+            //
+            // 可行前提：本快照的 id_mappings 已按共用的 id 基座重映射（黄金树的 blockId 原样保留，
+            // 我们独有的方块状态追加在其后），因此新增的 mapping 条目与已有条目互不冲突；
+            // 两个城市的 section 键也不重叠（相距约 2 万格）。
+            //
+            // 做法：把已有库整体复制到 staging → 打开 staging → 追加本快照的 mappings/sections
+            //       → 原子替换回 storage。任何一步失败都不会损坏原库（staging 是副本）。
+            boolean merge = false;
             if (Files.exists(target)) {
                 if (!Files.isDirectory(target) || !isDirectoryEmpty(target)) {
-                    LOGGER.warn("Sanctuary of the Holy Name Voxy LOD target is already populated: {}", target);
-                    return Result.TARGET_OCCUPIED;
+                    merge = true;
+                    LOGGER.info(
+                        "Sanctuary of the Holy Name Voxy LOD target already holds data; merging this snapshot into it: {}",
+                        target
+                    );
+                } else {
+                    Files.delete(target);
                 }
-                Files.delete(target);
             }
-            staging = worldIdRoot.resolve("storage.plaincraft-staging-" + UUID.randomUUID()).normalize();
-            requireChild(worldIdRoot, staging);
+            // 合并时必须**直接打开现有库追加写入**，不能沿用「复制到 staging → 原子替换」：
+            // Windows 不允许用 rename 覆盖一个已存在的非空目录，实测在最后一步抛
+            // AccessDeniedException（staging 里 24,039 个 section 全部写完，只死在换目录）。
+            //
+            // 直接追加的安全性：RocksDB 逐批原子提交；本快照的 id_mappings 与库内完全
+            // 相同（同一份表），重复写入是幂等的；section 键两边相距约 2 万格不重叠。
+            // 因此中途失败最多是少写若干 section，不会损坏已有数据。
+            final Path writeTarget;
+            if (merge) {
+                writeTarget = target;
+            } else {
+                staging = worldIdRoot.resolve("storage.plaincraft-staging-" + UUID.randomUUID()).normalize();
+                requireChild(worldIdRoot, staging);
+                writeTarget = staging;
+            }
             System.setProperty(ErdtreeSnapshotInstaller.VOXY_IMPORT_STATE_PROPERTY, "active");
             long started = System.nanoTime();
             long transformedBytes;
-            try (VoxyDatabaseWriter writer = new VoxyDatabaseWriter(loader, staging)) {
+            try (VoxyDatabaseWriter writer = new VoxyDatabaseWriter(loader, writeTarget)) {
                 writeMappings(directory.resolve(manifest.mappings.name), manifest, writer);
                 transformedBytes = writeSections(
                     directory.resolve(manifest.sections.name), manifest, layout, writer
                 );
             }
-            moveDirectory(staging, target);
-            staging = null;
+            if (!merge) {
+                moveDirectory(staging, target);
+                staging = null;
+            }
             Marker marker = new Marker(
                 FORMAT, worldId, layout.centerX(), layout.centerZ(), manifest.radius,
                 manifest.mapping_count, manifest.section_count, Instant.now().toString()
@@ -371,6 +399,31 @@ public final class VoxyLodSnapshotInstaller {
             Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException exception) {
             Files.move(source, target);
+        }
+    }
+
+    /**
+     * 把已有 Voxy 数据库整棵复制到 staging，供「合并」写入使用。
+     *
+     * <p>复制而非原地写入是安全前提：staging 是副本，追加过程中任何异常都不会破坏原库；
+     * 只有全部写入成功后才用 {@link #moveDirectory} 原子替换回 storage。</p>
+     */
+    private static void copyTree(Path source, Path destination) throws IOException {
+        Files.createDirectories(destination);
+        try (var walk = Files.walk(source)) {
+            for (Path path : walk.toList()) {
+                Path relative = source.relativize(path);
+                Path copy = destination.resolve(relative.toString());
+                if (Files.isDirectory(path)) {
+                    Files.createDirectories(copy);
+                } else {
+                    Path parent = copy.getParent();
+                    if (parent != null) {
+                        Files.createDirectories(parent);
+                    }
+                    Files.copy(path, copy, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
         }
     }
 

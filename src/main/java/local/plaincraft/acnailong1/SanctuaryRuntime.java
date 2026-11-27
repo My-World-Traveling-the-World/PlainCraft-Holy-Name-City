@@ -169,7 +169,7 @@ public final class SanctuaryRuntime {
             long dz = (long) blockZ - layout.centerZ();
             long distanceSquared = dx * dx + dz * dz;
             // 只分两档：城市本体（r <= CORE_RADIUS 647）= 圣名之城；
-            // 647 ~ TRANSITION_OUTER_RADIUS(800) 的过渡环 = 圣名之城外围。
+            // 647 ~ TRANSITION_OUTER_RADIUS(1024) 的过渡环 = 圣名之城外围。
             // middleBiome / outerBiome 仍保留在 SANCTUARY_BIOMES 里（旧存档数据兼容），
             // 但不再由距离分带指派。
             if (distanceSquared <= (long) SanctuaryLayout.CORE_RADIUS * SanctuaryLayout.CORE_RADIUS) {

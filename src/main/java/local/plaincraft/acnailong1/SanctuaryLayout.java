@@ -35,8 +35,15 @@ import net.minecraft.world.level.biome.Climate;
 public record SanctuaryLayout(long seed, int centerX, int centerZ) {
     /** 核心圆半径。与快照 {@code manifest.json} 的 {@code core_radius} 必须一致。 */
     public static final int CORE_RADIUS = 647;
-    /** 过渡环外沿半径。与快照 {@code manifest.json} 的 {@code transition_outer_radius} 必须一致。 */
-    public static final int TRANSITION_OUTER_RADIUS = 800;
+    /**
+     * 过渡环外沿半径。与快照 {@code manifest.json} 的 {@code transition_outer_radius}、
+     * 以及 Voxy LOD 快照的 {@code radius} 必须三方一致。
+     *
+     * <p>取 1024 = 4×4 Region 方块（2048×2048）的「中心到最近边」距离：地形与 LOD 都按
+     * 这个半径裁成内切圆，注入后的边界是一个圆而不是方块。原先的 800 会让圆比方块小
+     * 整整一圈，露出方角。</p>
+     */
+    public static final int TRANSITION_OUTER_RADIUS = 1024;
     /** 旧常量名（原工程 {@code BASE_RADIUS}），保留给仍按两档半径采样的调用方。 */
     public static final int BASE_RADIUS = CORE_RADIUS;
     /** 旧常量名（原工程 {@code MAX_RADIUS}），即过渡环外沿。 */
