@@ -1,0 +1,69 @@
+# 🏛️ 圣名之城（`ac_nailong_1`）
+
+[![Version](https://img.shields.io/badge/version-0.2.5-gold.svg)](gradle.properties)
+[![Mod ID](https://img.shields.io/badge/mod%20id-ac__nailong__1-blue.svg)](src/main/resources/fabric.mod.json)
+[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-green.svg)](https://www.minecraft.net/)
+[![Fabric Loader](https://img.shields.io/badge/Fabric%20Loader-%3E%3D0.16.0-blue.svg)](https://fabricmc.net/)
+[![Java](https://img.shields.io/badge/Java-21-red.svg)](https://adoptium.net/)
+[![Repo Visibility](https://img.shields.io/badge/Repo-Private-lightgrey.svg)](docs/README.md)
+
+> **圣名之城（`ac_nailong_1`）**：基于 `golden-erdtree-sanctuary` 架构演进而来的独立巨构快照模组。在玩家进入新世界前，将预制的城市 `.mca` 地形快照与中心相对的 **Voxy LOD** 远景数据快速重定位注入主世界，并自动避让黄金树圣域。
+
+---
+
+## ✨ 核心特性
+
+- **纯快照地形，无程序化地形改写（`SanctuaryLayout` / `SanctuaryExternalHydrology`）**
+  - 删除原黄金树圣域的全部程序化地形、河网与地表噪声逻辑；城市本体（半径 `647` 格）与过渡环（外沿半径 `1024` 格，对应 `4×4` Region 内切圆）地形完全来自 `.mca` 快照。
+  - `ChunkGeneratorMixin` 仅保留特征阶段前的群系覆盖（`SanctuaryBiomeWriter`），并移除 `NoiseBasedChunkGeneratorMixin` 以避免改写外部地形。
+- **智能选址与黄金树避让（`ErdtreeSnapshotInstaller.selectLayout`）**
+  - 在距离世界原点 `10,000–17,000` 格、按 `512` 格（Region）对齐的 64 个候选中，依据 32 点边界高度指纹选出贴合地势的最佳城市中心。
+  - 自动复算黄金树圣域在本世界的可能中心（基于 `10,000–23,000` 格候选公式与 `GOLDEN_BOUNDARY_HEIGHTS`），优先保证圣名之城与黄金树中心**相距 `>= 5000` 格**且**方位角差 `>= 90°`**（约束过严时按顺序降级为仅保留距离约束或回退候选 0）。
+- **延迟合并写入 Voxy LOD 数据库（`VoxyLodSnapshotInstaller`）**
+  - 快照与状态目录独立为 `config/plaincraft_ac_nailong_1_snapshot/active/`。
+  - 通过一次性 `ServerTickEvents.END_SERVER_TICK` 将 Voxy LOD 注入推迟到所有 `ServerWorldEvents.LOAD` 回调之后执行，当目标 RocksDB 数据库已由黄金树圣域创建时自动走**合并追加**分支，共享公共映射基座并写入城市 Section，避免互相覆盖；同时也支持 `WorldImporter` 加载界面回退与联机客户端同步。
+- **群系覆盖与共存命令**
+  - 提供两档实际分区（核心区 `r <= 647` 与过渡环 `647 < r <= 1024`），并为主世界 `BiomeSource` 做白名单维度隔离。
+  - 注册 `/holy_name_city locate` 与 `/ac_nailong_1 sanctuary locate`（OP 等级 2），不占用黄金树的 `/erdtree` 命令根，支持双模组同装共存。
+  - 保留圣域范围内紫水晶风铃与信标环境音效；已移除黄金树粒子与设置菜单界面。
+
+---
+
+## 🧭 选址与 Voxy 合并流程
+
+```mermaid
+flowchart TD
+    A["主世界 ServerWorldEvents.LOAD"] --> B["复算黄金树可能中心 (r=10000..23000)"]
+    B --> C["筛选圣名之城候选 (r=10000..17000, 512 对齐)"]
+    C --> D["约束: 距黄金树 >= 5000 且方位角差 >= 90°"]
+    D --> E["McaRegionRelocator 写入 world/region/*.mca"]
+    E --> F["注册一次性 END_SERVER_TICK 延迟任务"]
+    F --> G{"world/voxy/{worldId}/storage 是否已有数据?"}
+    G -->|"是 (如黄金树已建库)"| H["直接打开现有 RocksDB 合并追加城市 Mappings/Sections"]
+    G -->|"否"| I["经临时 staging 目录原子创建新库"]
+```
+
+---
+
+## 🔗 依赖与环境
+
+| 模组 | 关系 | 版本要求 |
+|---|---|---|
+| Minecraft | 必需 | `1.21.1` |
+| Fabric Loader | 必需 | `>=0.16.0`（构建使用 `0.19.3`） |
+| Fabric API | 必需 | `*`（构建使用 `0.116.12+1.21.1`） |
+| Java | 必需 | `>=21` |
+| TerraBlender (`terrablender`) | 必需 | `>=4.1.0.0` |
+| Biomes O' Plenty (`biomesoplenty`) | 必需 | `>=21.1.0.0` |
+| Giant Natural Additions (`giant_natural_additions`) | 必需 | `>=1.0.0` |
+| Tan's Huge Trees (`tanshugetrees`) | 推荐 | `*` |
+
+---
+
+## 📚 文档导航
+
+- [文档中心](docs/README.md)
+- [玩法、选址、快照目录与命令指南](docs/guide/gameplay.md)
+- [已知问题与历史继承说明](docs/maintenance/known-issues.md)
+- [历史快照安装说明（0.7.12.2）](快照安装说明.md) · [历史更新说明（0.7.12.2）](更新说明-0.7.12.2.md)
+- [贡献指南](CONTRIBUTING.md)
