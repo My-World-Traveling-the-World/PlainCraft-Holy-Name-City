@@ -35,7 +35,7 @@
 
 ```text
 <游戏目录>/config/plaincraft_ac_nailong_1_snapshot/
-├── disable_voxy_snapshot_injection.flag   # 可选：存在时禁用 Voxy LOD 直接注入
+├── disable_voxy_snapshot_injection.flag   # 可选：存在时暂停 LOD 直写、MCA 批量导入和联机远景同步
 └── active/
     ├── manifest.json                      # format: erdtree_snapshot_v1, core_radius: 647, transition_outer_radius: 1024
     ├── region/
@@ -53,7 +53,7 @@
 | `plaincraft_ac_nailong_1_snapshot.json` | `.mca` 注入完成标记 |
 | `plaincraft_ac_nailong_1_snapshot.wal` | `.mca` 重定位预写日志（失败或中断时用于清理回滚） |
 | `plaincraft_ac_nailong_1_voxy_snapshot.json` | Voxy LOD 注入完成标记 |
-| `plaincraft_ac_nailong_1_voxy_import/` 与 `.pending` | 仅在回退到 `WorldImporter` 导入时创建 |
+| `plaincraft_ac_nailong_1_voxy_import/` 与 `.pending` | 仅在回退到 `WorldImporter` 导入时创建。禁用期间跳过旧任务，移除禁用标记后可重试 |
 | `data/ac_nailong_1_sanctuary.dat` | `SanctuarySavedData` 存档数据 |
 | JVM 属性 `plaincraft.ac_nailong_1.voxyImport.state` | 同步状态（`active` / `completed` / `failed` / `none` / `pending` / `disabled`） |
 

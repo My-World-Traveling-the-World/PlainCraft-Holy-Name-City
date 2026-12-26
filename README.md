@@ -32,6 +32,8 @@
 - **延迟合并写入 Voxy LOD 数据库（`VoxyLodSnapshotInstaller`）**
   - 快照与状态目录独立为 `config/plaincraft_ac_nailong_1_snapshot/active/`。
   - 通过一次性 `ServerTickEvents.END_SERVER_TICK` 将 Voxy LOD 注入推迟到所有 `ServerWorldEvents.LOAD` 回调之后执行，当目标 RocksDB 数据库已由黄金树圣域创建时自动走**合并追加**分支，共享公共映射基座并写入城市 Section，避免互相覆盖；同时也支持 `WorldImporter` 加载界面回退与联机客户端同步。
+  - `config/plaincraft_ac_nailong_1_snapshot/disable_voxy_snapshot_injection.flag` 存在时暂停预制 LOD 直写、从 MCA 批量导入和联机远景同步。地形照常加载。
+  - 单机回退导入与黄金树圣域共用一个导入时段，排队后再次核对世界。导入未启动时仅清理已创建的服务，启动后由导入器配对释放世界引用。
 - **群系覆盖与共存命令**
   - 提供两档实际分区（核心区 `r <= 647` 与过渡环 `647 < r <= 1024`），并为主世界 `BiomeSource` 做白名单维度隔离。
   - 注册 `/holy_name_city locate` 与 `/ac_nailong_1 sanctuary locate`（OP 等级 2），不占用黄金树的 `/erdtree` 命令根，支持双模组同装共存。
@@ -47,7 +49,9 @@ flowchart TD
     B --> C["筛选圣名之城候选 (r=10000..17000, 512 对齐)"]
     C --> D["约束: 距黄金树 >= 5000 且方位角差 >= 90°"]
     D --> E["McaRegionRelocator 写入 world/region/*.mca"]
-    E --> F["注册一次性 END_SERVER_TICK 延迟任务"]
+    E --> J{"已暂停 Voxy 快照导入?"}
+    J -->|"是"| K["仅加载 MCA 地形"]
+    J -->|"否"| F["注册一次性 END_SERVER_TICK 延迟任务"]
     F --> G{"world/voxy/{worldId}/storage 是否已有数据?"}
     G -->|"是 (如黄金树已建库)"| H["直接打开现有 RocksDB 合并追加城市 Mappings/Sections"]
     G -->|"否"| I["经临时 staging 目录原子创建新库"]

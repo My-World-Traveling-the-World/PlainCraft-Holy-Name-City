@@ -56,6 +56,10 @@ public final class VoxyLodSnapshotInstaller {
     }
 
     public static SnapshotMetadata snapshotMetadata() {
+        // 联机服也要遵守禁用标记，避免通知客户端加载仍在提取中的旧远景。
+        if (injectionDisabled()) {
+            return SnapshotMetadata.unavailable();
+        }
         Path manifestPath = snapshotDirectory().resolve(MANIFEST_FILE);
         if (!Files.isRegularFile(manifestPath)) {
             return SnapshotMetadata.unavailable();
@@ -86,11 +90,7 @@ public final class VoxyLodSnapshotInstaller {
     public static Result install(ServerLevel level, SanctuaryLayout layout, Path snapshotRoot, Path worldRoot) {
         if (injectionDisabled()) {
             System.setProperty(ErdtreeSnapshotInstaller.VOXY_IMPORT_STATE_PROPERTY, "disabled");
-            LOGGER.warn(
-                "Sanctuary of the Holy Name Voxy snapshot injection is disabled by authoring flag {}. "
-                    + "The MCA terrain snapshot remains enabled and the current Voxy runtime will rebuild its database from those Region files.",
-                disableFlagPath()
-            );
+            LOGGER.info("圣名城已暂停 Voxy 远景直写与 MCA 批量导入，地形快照正常加载。标记 {}", disableFlagPath());
             return Result.DISABLED;
         }
         if (!FabricLoader.getInstance().isModLoaded("voxy")) {
@@ -487,7 +487,8 @@ public final class VoxyLodSnapshotInstaller {
         }
 
         public boolean fallbackImporterRecommended() {
-            return this != INSTALLED && this != MOD_MISSING;
+            // 主动暂停时，缺少预制远景也不能改从 MCA 启动一次性导入。
+            return this == SNAPSHOT_MISSING || this == TARGET_OCCUPIED || this == FAILED;
         }
     }
 

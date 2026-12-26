@@ -25,6 +25,8 @@ import java.util.function.Supplier;
 
 final class SnapshotVoxyImporter {
     private static final Logger LOGGER = LoggerFactory.getLogger("ac_nailong_1/voxy_import");
+    // 两个独立模组共用同一个导入队列。只在后台线程持锁，Voxy 的完成回调仍可获取管理器锁。
+    private static final Object SINGLEPLAYER_SLOT = "local.plaincraft.voxy.singleplayer.import".intern();
     private static final AtomicBoolean RUNNING = new AtomicBoolean();
     private static final AtomicLong SESSION = new AtomicLong();
     private static volatile SanctuarySnapshotPayload serverSnapshot;
@@ -42,11 +44,7 @@ final class SnapshotVoxyImporter {
             serverSnapshot = null;
             return;
         }
-        if (client.getSingleplayerServer() != null) {
-            startSingleplayer(client);
-        } else {
-            startMultiplayer(client);
-        }
+        tryStartImport(client);
     }
 
     static void onServerSnapshot(Minecraft client, SanctuarySnapshotPayload payload) {
@@ -54,7 +52,20 @@ final class SnapshotVoxyImporter {
             return;
         }
         serverSnapshot = payload;
-        startMultiplayer(client);
+        tryStartImport(client);
+    }
+
+    private static void tryStartImport(Minecraft client) {
+        // 旧档可能留有上次中断的 .pending。暂停时保留现场，跳过导入和渲染器切换。
+        if (VoxyLodSnapshotInstaller.injectionDisabled()) {
+            setImportState("disabled");
+            return;
+        }
+        if (client.getSingleplayerServer() != null) {
+            startSingleplayer(client);
+        } else if (serverSnapshot != null) {
+            startMultiplayer(client);
+        }
     }
 
     static void onDisconnect(Minecraft client) {
@@ -171,19 +182,41 @@ final class SnapshotVoxyImporter {
             RUNNING.set(false);
             return;
         }
-        setImportState("active");
-        client.setScreen(new SnapshotVoxyImportScreen());
-        Thread worker = new Thread(
-            () -> importSingleplayerSnapshot(client, world, server, directory, pending),
-            "Golden-Erdtree-Voxy-Import"
-        );
-        worker.setDaemon(true);
-        worker.start();
+        long session = SESSION.get();
+        BooleanSupplier current = () -> SESSION.get() == session && client.level == world
+                && client.getSingleplayerServer() == server;
+        try {
+            setImportState("active");
+            Thread worker = new Thread(() -> {
+                try {
+                    synchronized (SINGLEPLAYER_SLOT) {
+                        if (!current.getAsBoolean()) return;
+                        if (VoxyLodSnapshotInstaller.injectionDisabled()) {
+                            setImportState("disabled");
+                            return;
+                        }
+                        client.execute(() -> {
+                            if (current.getAsBoolean()) client.setScreen(new SnapshotVoxyImportScreen());
+                        });
+                        importSingleplayerSnapshot(world, current, directory, pending);
+                    }
+                } finally {
+                    client.execute(() -> finish(client, world, false));
+                }
+            }, "Holy-Name-City-Voxy-Import");
+            worker.setDaemon(true);
+            worker.start();
+        } catch (RuntimeException | Error failure) {
+            RUNNING.set(false);
+            setImportState("failed");
+            throw failure;
+        }
     }
 
-    private static void importSingleplayerSnapshot(Minecraft client, ClientLevel world, MinecraftServer server,
+    private static void importSingleplayerSnapshot(ClientLevel world, BooleanSupplier current,
                                                    Path directory, Path pending) {
         AtomicReference<Object> importerReference = new AtomicReference<>();
+        boolean started = false;
         try {
             long regionFiles;
             try (var stream = Files.list(directory)) {
@@ -208,15 +241,19 @@ final class SnapshotVoxyImporter {
             Constructor<?> constructor = constructor(importerClass, 4);
             Supplier<Object> supplier = () -> {
                 try {
+                    if (!current.getAsBoolean()) throw new IllegalStateException("导入前世界已关闭");
                     Object importer = constructor.newInstance(engine, world, serviceManager, limiter);
                     importerReference.set(importer);
                     method(importerClass, "importRegionDirectoryAsync", 1).invoke(importer, directory.toFile());
+                    if (field(importerClass, "worker").get(importer) == null) {
+                        throw new IllegalStateException("快照未创建导入线程");
+                    }
                     return importer;
                 } catch (ReflectiveOperationException exception) {
                     throw new RuntimeException(exception);
                 }
             };
-            boolean started = (boolean) method(importManager.getClass(), "makeAndRunIfNone", 2)
+            started = (boolean) method(importManager.getClass(), "makeAndRunIfNone", 2)
                 .invoke(importManager, engine, supplier);
             if (!started) {
                 throw new IllegalStateException("Another Voxy import task is already active");
@@ -233,7 +270,7 @@ final class SnapshotVoxyImporter {
             Method ingestTasks = method(ingestService.getClass(), "getTaskCount", 0);
             int drainedSamples = 0;
             while (drainedSamples < 4) {
-                if (client.level != world || client.getSingleplayerServer() != server) {
+                if (!current.getAsBoolean()) {
                     throw new IllegalStateException("World closed before Voxy snapshot import completed");
                 }
                 Thread importWorker = (Thread) workerField.get(importer);
@@ -250,6 +287,7 @@ final class SnapshotVoxyImporter {
                 }
                 Thread.sleep(500L);
             }
+            if (!current.getAsBoolean()) throw new IllegalStateException("导入收尾前世界已关闭");
             cleanup(directory, pending);
             setImportState("completed");
             LOGGER.info("Sanctuary of the Holy Name Voxy snapshot import completed and pending marker removed.");
@@ -257,16 +295,22 @@ final class SnapshotVoxyImporter {
             setImportState("failed");
             LOGGER.error("Sanctuary of the Holy Name Voxy loading-screen import failed; pending marker retained for retry.", throwable);
         } finally {
-            shutdownSingleplayerImporter(importerReference.get());
-            client.execute(() -> finish(client, world, false));
+            shutdownSingleplayerImporter(importerReference.get(), started);
         }
     }
 
-    private static void shutdownSingleplayerImporter(Object importer) {
+    private static void shutdownSingleplayerImporter(Object importer, boolean started) {
         if (importer == null) {
             return;
         }
         try {
+            // Voxy 0.2.15 在 runImport 取得世界引用后才写 completionCallback，再启动线程。
+            // 工厂创建成功但抢占失败时只拥有服务，调用整个导入器的 shutdown 会多释放一次世界引用。
+            if (!started && field(importer.getClass(), "completionCallback").get(importer) == null) {
+                Object service = field(importer.getClass(), "service").get(importer);
+                method(service.getClass(), "shutdown", 0).invoke(service);
+                return;
+            }
             method(importer.getClass(), "shutdown", 0).invoke(importer);
         } catch (ReflectiveOperationException exception) {
             LOGGER.warn("Unable to stop the Voxy singleplayer snapshot importer cleanly.", exception);
@@ -296,11 +340,7 @@ final class SnapshotVoxyImporter {
         VoxySnapshotImportGate.setActive(false);
         RUNNING.set(false);
         if (client.level != null && client.level != world) {
-            if (client.getSingleplayerServer() != null) {
-                startSingleplayer(client);
-            } else if (serverSnapshot != null) {
-                startMultiplayer(client);
-            }
+            tryStartImport(client);
         }
     }
 
@@ -321,16 +361,17 @@ final class SnapshotVoxyImporter {
     }
 
     private static void cleanup(Path directory, Path pending) throws Exception {
-        Files.deleteIfExists(pending);
         try (var stream = Files.list(directory)) {
-            for (Path path : stream.toList()) {
+            var links = stream.toList();
+            for (Path path : links) {
                 if (!Files.isRegularFile(path)
                         || !path.getFileName().toString().matches("r\\.-?\\d+\\.-?\\d+\\.mca")) {
                     throw new IllegalStateException("Unsafe Voxy import link " + path);
                 }
-                Files.deleteIfExists(path);
             }
+            for (Path path : links) Files.deleteIfExists(path);
         }
+        Files.deleteIfExists(pending);
         Files.deleteIfExists(directory);
     }
 

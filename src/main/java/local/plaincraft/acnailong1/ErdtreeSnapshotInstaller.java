@@ -327,44 +327,12 @@ public final class ErdtreeSnapshotInstaller {
                 Instant.now().toString()
             );
             Files.writeString(worldRoot.resolve(MARKER_FILE), GSON.toJson(marker), StandardCharsets.UTF_8);
-            // Voxy 每个世界只有一个 LOD 数据库（world/voxy/<worldId>/storage），两个快照注入器
-            // 谁先跑谁建立它，后到者只能回退成进度条导入。
-            //
-            // Fabric 的 depends 只影响 mod 加载顺序，实测并不能保证两个 mod 的
-            // ServerWorldEvents.LOAD 回调谁先执行（我们仍会被对方抢先）。因此这里不依赖顺序：
-            // 把 LOD 注入推迟到当前 tick 之后 —— 那时所有 LOAD 回调都已跑完，黄金树的数据库
-            // 必定已建立，我们的 injector 会走「合并」分支往同一个库里追加自己的 mappings/sections。
-            final ServerLevel deferredLevel = level;
-            final SanctuaryLayout deferredLayout = layout;
-            final Path deferredSnapshot = snapshot;
-            final Path deferredWorldRoot = worldRoot;
-            final List<RegionTarget> deferredTargets = targets;
-            // 注意：不要用 level.getServer().execute(...) —— BlockableEventLoop.execute 在服务端线程上
-            // 会「立刻」执行（isSameThread 分支直接 doRunTask），根本不会排队，实测无效。
-            // 这里挂一次性 END_SERVER_TICK：世界加载完成后下一个 tick 才真正执行，
-            // 那时黄金树的 ServerWorldEvents.LOAD 回调必定已经跑完。
-            final java.util.concurrent.atomic.AtomicBoolean voxyDeferredDone =
-                new java.util.concurrent.atomic.AtomicBoolean();
-            ServerTickEvents.END_SERVER_TICK.register(server -> {
-                if (!voxyDeferredDone.compareAndSet(false, true)) return;
-                if (server.overworld() != deferredLevel) return;
-                try {
-                    VoxyLodSnapshotInstaller.Result voxyLod = VoxyLodSnapshotInstaller.install(
-                        deferredLevel, deferredLayout, deferredSnapshot, deferredWorldRoot
-                    );
-                    if (voxyLod.fallbackImporterRecommended()) {
-                        prepareVoxyImport(deferredWorldRoot, deferredTargets);
-                    } else if (voxyLod.installed()) {
-                        LOGGER.info("Sanctuary of the Holy Name Voxy LOD snapshot installed directly; MCA WorldImporter is skipped.");
-                    }
-                } catch (Throwable throwable) {
-                    LOGGER.error(
-                        "Sanctuary of the Holy Name Voxy LOD injection failed; MCA importer fallback will be used.",
-                        throwable
-                    );
-                    prepareVoxyImport(deferredWorldRoot, deferredTargets);
-                }
-            });
+            if (VoxyLodSnapshotInstaller.injectionDisabled()) {
+                System.setProperty(VOXY_IMPORT_STATE_PROPERTY, "disabled");
+                LOGGER.info("圣名城已暂停 Voxy 远景直写与 MCA 批量导入，地形快照正常加载。");
+            } else {
+                deferVoxyImport(level, layout, snapshot, worldRoot, targets);
+            }
             data.markSnapshotInjected(FORMAT);
             Files.deleteIfExists(wal);
             double seconds = (System.nanoTime() - started) / 1_000_000_000.0;
@@ -389,6 +357,28 @@ public final class ErdtreeSnapshotInstaller {
             }
             return Result.FAILED;
         }
+    }
+
+    // 等黄金树完成世界加载后再合并到同一远景库。暂停时无需注册延迟任务。
+    private static void deferVoxyImport(ServerLevel level, SanctuaryLayout layout, Path snapshot,
+                                        Path worldRoot, List<RegionTarget> targets) {
+        var done = new java.util.concurrent.atomic.AtomicBoolean();
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (!done.compareAndSet(false, true) || server.overworld() != level) return;
+            try {
+                var result = VoxyLodSnapshotInstaller.install(level, layout, snapshot, worldRoot);
+                if (result.fallbackImporterRecommended()) {
+                    prepareVoxyImport(worldRoot, targets);
+                } else if (result.installed()) {
+                    LOGGER.info("Sanctuary of the Holy Name Voxy LOD snapshot installed directly; MCA WorldImporter is skipped.");
+                }
+            } catch (Throwable failure) {
+                LOGGER.error("圣名城 Voxy 远景直写失败。", failure);
+                if (!VoxyLodSnapshotInstaller.injectionDisabled()) {
+                    prepareVoxyImport(worldRoot, targets);
+                }
+            }
+        });
     }
 
     private static void prepareVoxyImport(Path worldRoot, List<RegionTarget> targets) {
