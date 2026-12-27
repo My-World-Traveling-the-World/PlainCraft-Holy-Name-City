@@ -111,44 +111,45 @@ final class SnapshotVoxyImporter {
             return;
         }
         long session = SESSION.get();
-        VoxySnapshotImportGate.setActive(true);
+        BooleanSupplier current = () -> SESSION.get() == session && client.level == world;
         try {
             setImportState("active");
-            client.setScreen(new SnapshotVoxyImportScreen());
-            shutdownVoxyRenderer(client);
             Thread worker = new Thread(() -> {
-                try {
-                    MultiplayerVoxySnapshotImporter.importSnapshot(
-                        client,
-                        world,
-                        payload,
-                        () -> SESSION.get() == session && client.level == world
-                    );
-                    setImportState("completed");
-                } catch (MultiplayerVoxySnapshotImporter.AlreadyImportedException exception) {
-                    setImportState("completed");
-                    LOGGER.info("Sanctuary of the Holy Name multiplayer Voxy snapshot already matches this world; import skipped.");
-                } catch (Throwable throwable) {
-                    setImportState("failed");
-                    LOGGER.error("Sanctuary of the Holy Name multiplayer Voxy snapshot import failed; retry marker retained.", throwable);
-                } finally {
-                    client.execute(() -> finish(client, world, true));
+                // 两套模组的联机写库和单机回退共用队列，只有后台线程等待。
+                synchronized (SINGLEPLAYER_SLOT) {
+                    boolean opened = false;
+                    try {
+                        opened = client.submit(() -> {
+                            if (!current.getAsBoolean() || VoxyLodSnapshotInstaller.injectionDisabled()) return false;
+                            VoxySnapshotImportGate.setActive(true);
+                            client.setScreen(new SnapshotVoxyImportScreen());
+                            shutdownVoxyRenderer(client);
+                            return true;
+                        }).join();
+                        if (!opened) return;
+                        MultiplayerVoxySnapshotImporter.importSnapshot(client, world, payload, current);
+                        setImportState("completed");
+                    } catch (MultiplayerVoxySnapshotImporter.AlreadyImportedException exception) {
+                        setImportState("completed");
+                        LOGGER.info("圣名城远景与本世界一致，跳过重复导入。");
+                    } catch (Throwable throwable) {
+                        setImportState("failed");
+                        LOGGER.error("圣名城联机远景导入失败，保留重试标记。", throwable);
+                    } finally {
+                        boolean reload = opened;
+                        // 先排入客户端收尾，再让下一个导入任务排入界面切换。
+                        client.execute(() -> finish(client, world, reload));
+                    }
                 }
-            }, "Golden-Erdtree-Multiplayer-Voxy-Import");
+            }, "Holy-Name-City-Multiplayer-Voxy-Import");
             worker.setDaemon(true);
             worker.start();
         } catch (Throwable startFailure) {
-            // The VSS hold must never outlive the import attempt. `finish()` is the only
-            // other place that clears it, and it runs from the worker's finally block —
-            // so a throw between setActive(true) and worker.start() would leak the hold
-            // until VSS's own MAX_HOLD_MILLIS (60 s) expiry. Release it here instead of
-            // relying on that self-heal: while held, no LOD is declared or decoded.
-            VoxySnapshotImportGate.setActive(false);
             RUNNING.set(false);
             setImportState("failed");
             LOGGER.error(
                 "Sanctuary of the Holy Name multiplayer Voxy snapshot import could not be started; "
-                    + "VSS LOD hold released and retry marker retained.",
+                    + "retry marker retained.",
                 startFailure
             );
         }
@@ -329,16 +330,19 @@ final class SnapshotVoxyImporter {
     }
 
     private static void finish(Minecraft client, ClientLevel world, boolean reloadRenderer) {
-        if (client.level == world) {
-            if (reloadRenderer && client.levelRenderer != null) {
-                client.levelRenderer.allChanged();
+        try {
+            if (client.level == world) {
+                if (reloadRenderer && client.levelRenderer != null) {
+                    client.levelRenderer.allChanged();
+                }
+                if (client.screen instanceof SnapshotVoxyImportScreen) {
+                    client.setScreen(null);
+                }
             }
-            if (client.screen instanceof SnapshotVoxyImportScreen) {
-                client.setScreen(null);
-            }
+        } finally {
+            VoxySnapshotImportGate.setActive(false);
+            RUNNING.set(false);
         }
-        VoxySnapshotImportGate.setActive(false);
-        RUNNING.set(false);
         if (client.level != null && client.level != world) {
             tryStartImport(client);
         }

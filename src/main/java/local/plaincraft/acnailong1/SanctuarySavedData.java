@@ -14,12 +14,24 @@ public final class SanctuarySavedData extends SavedData {
     private int centerZ;
     private boolean initialized;
     private boolean snapshotInjected;
+    // 仅在本次主世界加载的两个阶段之间持有，一次取走，不写入存档。
+    private Runnable pendingVoxyImport;
     private String snapshotFormat = "";
     private boolean externalHydrologyInitialized;
     private SanctuaryExternalHydrology externalHydrology = SanctuaryExternalHydrology.empty();
 
     public static SanctuarySavedData create() {
         return new SanctuarySavedData();
+    }
+
+    void deferVoxyImport(Runnable task) {
+        pendingVoxyImport = task;
+    }
+
+    void finishVoxyImport() {
+        Runnable task = pendingVoxyImport;
+        pendingVoxyImport = null;
+        if (task != null) task.run();
     }
 
     public static SanctuarySavedData load(CompoundTag tag, HolderLookup.Provider registries) {

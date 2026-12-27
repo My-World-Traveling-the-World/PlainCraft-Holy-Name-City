@@ -2,6 +2,7 @@ package local.plaincraft.acnailong1.client;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import local.plaincraft.acnailong1.SanctuaryLayout;
 import local.plaincraft.acnailong1.SanctuarySnapshotPayload;
 import local.plaincraft.acnailong1.VoxyLodSnapshotInstaller;
 import net.fabricmc.loader.api.FabricLoader;
@@ -62,36 +63,36 @@ final class MultiplayerVoxySnapshotImporter {
         Path directory = VoxyLodSnapshotInstaller.snapshotDirectory();
         Path manifestPath = directory.resolve("manifest.json");
         SnapshotManifest manifest = readAndValidateManifest(manifestPath, directory, payload);
-        VoxyAccess access = awaitVoxy(world, sessionValid);
-        Path markerPath = markerPath(access.worldId());
-        ClientMarker existing = readMarker(markerPath);
-        if (existing != null && existing.matches(access.worldId(), payload)) {
-            access.close();
-            throw new AlreadyImportedException();
-        }
-
-        long started = System.nanoTime();
-        writeMarker(markerPath, ClientMarker.active(access.worldId(), payload));
-        try (access) {
-            access.awaitServicesDrained(sessionValid);
-            MappingRemap remap = mergeMappings(
-                directory.resolve(manifest.mappings.name), manifest, access, world, sessionValid
-            );
-            long transformed = writeSections(
-                directory.resolve(manifest.sections.name), manifest, payload, remap, access, sessionValid
-            );
-            access.flush();
-            writeMarker(markerPath, ClientMarker.completed(access.worldId(), payload));
-            double seconds = (System.nanoTime() - started) / 1_000_000_000.0;
-            LOGGER.info(
-                "Sanctuary of the Holy Name multiplayer Voxy snapshot import completed: worldId={}, center=({}, {}), "
-                    + "blockMappings={}, biomeMappings={}, sections={}, transformedMiB={}, seconds={}.",
-                access.worldId(), payload.centerX(), payload.centerZ(), remap.blockIds.size(), remap.biomeIds.size(),
-                manifest.section_count, String.format("%.1f", transformed / 1048576.0), String.format("%.2f", seconds)
-            );
-        } catch (Throwable throwable) {
-            writeMarker(markerPath, ClientMarker.failed(access.worldId(), payload, throwable));
-            throw throwable;
+        // 标记目录或写盘失败时也要归还世界引用，重复导入只由同一个作用域关闭。
+        try (VoxyAccess access = awaitVoxy(world, sessionValid)) {
+            Path markerPath = markerPath(access.worldId());
+            ClientMarker existing = readMarker(markerPath);
+            if (existing != null && existing.matches(access.worldId(), payload)) {
+                throw new AlreadyImportedException();
+            }
+            long started = System.nanoTime();
+            writeMarker(markerPath, ClientMarker.active(access.worldId(), payload));
+            try {
+                access.awaitServicesDrained(sessionValid);
+                MappingRemap remap = mergeMappings(
+                    directory.resolve(manifest.mappings.name), manifest, access, world, sessionValid
+                );
+                long transformed = writeSections(
+                    directory.resolve(manifest.sections.name), manifest, payload, remap, access, sessionValid
+                );
+                access.flush();
+                writeMarker(markerPath, ClientMarker.completed(access.worldId(), payload));
+                double seconds = (System.nanoTime() - started) / 1_000_000_000.0;
+                LOGGER.info(
+                    "Sanctuary of the Holy Name multiplayer Voxy snapshot import completed: worldId={}, center=({}, {}), "
+                        + "blockMappings={}, biomeMappings={}, sections={}, transformedMiB={}, seconds={}.",
+                    access.worldId(), payload.centerX(), payload.centerZ(), remap.blockIds.size(), remap.biomeIds.size(),
+                    manifest.section_count, String.format("%.1f", transformed / 1048576.0), String.format("%.2f", seconds)
+                );
+            } catch (Throwable throwable) {
+                writeMarker(markerPath, ClientMarker.failed(access.worldId(), payload, throwable));
+                throw throwable;
+            }
         }
     }
 
@@ -112,7 +113,7 @@ final class MultiplayerVoxySnapshotImporter {
         }
         if (!VoxyLodSnapshotInstaller.FORMAT.equals(manifest.format) || manifest.file_version != FILE_VERSION
                 || !"1.21.1".equals(manifest.minecraft) || manifest.storage_version != 0
-                || manifest.radius != 2600 || manifest.template_center_x != 0 || manifest.template_center_z != 0
+                || manifest.radius != SanctuaryLayout.TRANSITION_OUTER_RADIUS || manifest.template_center_x != 0 || manifest.template_center_z != 0
                 || manifest.mapping_count <= 0 || manifest.mapping_count > Integer.MAX_VALUE
                 || manifest.section_count <= 0 || manifest.level_sections == null
                 || manifest.level_sections.size() != LOD_LEVELS) {

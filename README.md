@@ -29,11 +29,12 @@
 - **智能选址与黄金树避让（`ErdtreeSnapshotInstaller.selectLayout`）**
   - 在距离世界原点 `10,000–17,000` 格、按 `512` 格（Region）对齐的 64 个候选中，依据 32 点边界高度指纹选出贴合地势的最佳城市中心。
   - 自动复算黄金树圣域在本世界的可能中心（基于 `10,000–23,000` 格候选公式与 `GOLDEN_BOUNDARY_HEIGHTS`），优先保证圣名之城与黄金树中心**相距 `>= 5000` 格**且**方位角差 `>= 90°`**（约束过严时按顺序降级为仅保留距离约束或回退候选 0）。
-- **延迟合并写入 Voxy LOD 数据库（`VoxyLodSnapshotInstaller`）**
+- **在主世界加载末尾合并 Voxy 远景**
   - 快照与状态目录独立为 `config/plaincraft_ac_nailong_1_snapshot/active/`。
-  - 通过一次性 `ServerTickEvents.END_SERVER_TICK` 将 Voxy LOD 注入推迟到所有 `ServerWorldEvents.LOAD` 回调之后执行，当目标 RocksDB 数据库已由黄金树圣域创建时自动走**合并追加**分支，共享公共映射基座并写入城市 Section，避免互相覆盖；同时也支持 `WorldImporter` 加载界面回退与联机客户端同步。
+  - `ServerWorldEvents.LOAD` 的默认阶段准备地形。后续 `merge_voxy_snapshot` 阶段在黄金树关闭数据库后执行，每个新世界只领取一次本城的写入任务。独立安装时可直接建库。
+  - 合装时核对同一世界、映射条目数与 SHA-256、最高层分区范围。逐个验证城市分区坐标及重定位后的键，整份文件校验通过才以一个 RocksDB 批次追加。映射不同、范围重叠或已有库来源不明时，改用 `WorldImporter` 串行导入。
   - `config/plaincraft_ac_nailong_1_snapshot/disable_voxy_snapshot_injection.flag` 存在时暂停预制 LOD 直写、从 MCA 批量导入和联机远景同步。地形照常加载。
-  - 单机回退导入与黄金树圣域共用一个导入时段，排队后再次核对世界。导入未启动时仅清理已创建的服务，启动后由导入器配对释放世界引用。
+  - 单机回退和联机导入与黄金树共用一个队列。联机按本城 1,024 格半径校验。等待结束后复核世界，重复导入、取消、标记写入失败均配对归还已取得的引用。
 - **群系覆盖与共存命令**
   - 提供两档实际分区（核心区 `r <= 647` 与过渡环 `647 < r <= 1024`），并为主世界 `BiomeSource` 做白名单维度隔离。
   - 注册 `/holy_name_city locate` 与 `/ac_nailong_1 sanctuary locate`（OP 等级 2），不占用黄金树的 `/erdtree` 命令根，支持双模组同装共存。
@@ -51,9 +52,11 @@ flowchart TD
     D --> E["McaRegionRelocator 写入 world/region/*.mca"]
     E --> J{"已暂停 Voxy 快照导入?"}
     J -->|"是"| K["仅加载 MCA 地形"]
-    J -->|"否"| F["注册一次性 END_SERVER_TICK 延迟任务"]
+    J -->|"否"| F["世界加载默认阶段完成后领取本城任务"]
     F --> G{"world/voxy/{worldId}/storage 是否已有数据?"}
-    G -->|"是 (如黄金树已建库)"| H["直接打开现有 RocksDB 合并追加城市 Mappings/Sections"]
+    G -->|"是"| H{"同世界、同映射、分区分离？"}
+    H -->|"是"| L["只追加城市分区"]
+    H -->|"否"| M["排队从 MCA 导入"]
     G -->|"否"| I["经临时 staging 目录原子创建新库"]
 ```
 

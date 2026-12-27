@@ -2,7 +2,6 @@ package local.plaincraft.acnailong1;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -327,14 +326,14 @@ public final class ErdtreeSnapshotInstaller {
                 Instant.now().toString()
             );
             Files.writeString(worldRoot.resolve(MARKER_FILE), GSON.toJson(marker), StandardCharsets.UTF_8);
+            Files.deleteIfExists(wal);
             if (VoxyLodSnapshotInstaller.injectionDisabled()) {
                 System.setProperty(VOXY_IMPORT_STATE_PROPERTY, "disabled");
                 LOGGER.info("圣名城已暂停 Voxy 远景直写与 MCA 批量导入，地形快照正常加载。");
             } else {
-                deferVoxyImport(level, layout, snapshot, worldRoot, targets);
+                data.deferVoxyImport(() -> installVoxy(level, layout, snapshot, worldRoot, targets));
             }
             data.markSnapshotInjected(FORMAT);
-            Files.deleteIfExists(wal);
             double seconds = (System.nanoTime() - started) / 1_000_000_000.0;
             LOGGER.info(
                 "Sanctuary of the Holy Name snapshot injection complete before player entry: center=({}, {}), regions={}, chunks={}, seconds={}.",
@@ -359,26 +358,14 @@ public final class ErdtreeSnapshotInstaller {
         }
     }
 
-    // 等黄金树完成世界加载后再合并到同一远景库。暂停时无需注册延迟任务。
-    private static void deferVoxyImport(ServerLevel level, SanctuaryLayout layout, Path snapshot,
-                                        Path worldRoot, List<RegionTarget> targets) {
-        var done = new java.util.concurrent.atomic.AtomicBoolean();
-        ServerTickEvents.END_SERVER_TICK.register(server -> {
-            if (!done.compareAndSet(false, true) || server.overworld() != level) return;
-            try {
-                var result = VoxyLodSnapshotInstaller.install(level, layout, snapshot, worldRoot);
-                if (result.fallbackImporterRecommended()) {
-                    prepareVoxyImport(worldRoot, targets);
-                } else if (result.installed()) {
-                    LOGGER.info("Sanctuary of the Holy Name Voxy LOD snapshot installed directly; MCA WorldImporter is skipped.");
-                }
-            } catch (Throwable failure) {
-                LOGGER.error("圣名城 Voxy 远景直写失败。", failure);
-                if (!VoxyLodSnapshotInstaller.injectionDisabled()) {
-                    prepareVoxyImport(worldRoot, targets);
-                }
-            }
-        });
+    private static void installVoxy(ServerLevel level, SanctuaryLayout layout, Path snapshot,
+                                    Path worldRoot, List<RegionTarget> targets) {
+        var result = VoxyLodSnapshotInstaller.install(level, layout, snapshot, worldRoot);
+        if (result.fallbackImporterRecommended()) {
+            prepareVoxyImport(worldRoot, targets);
+        } else if (result.installed()) {
+            LOGGER.info("圣名城 Voxy 远景已在主世界加载阶段写入。");
+        }
     }
 
     private static void prepareVoxyImport(Path worldRoot, List<RegionTarget> targets) {

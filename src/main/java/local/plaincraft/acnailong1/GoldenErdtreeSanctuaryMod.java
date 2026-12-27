@@ -3,6 +3,7 @@ package local.plaincraft.acnailong1;
 import com.mojang.brigadier.Command;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
@@ -92,6 +93,12 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                 biomes.getHolderOrThrow(SANCTUARY_OUTER_BIOME),
                 biomes.getHolderOrThrow(SANCTUARY_TRANSITION_BIOME),
                 externalHydrology);
+        });
+        // 两座巨构的地形保留原注册时机。远景在黄金树关闭数据库之后、首个游戏刻之前写入。
+        var lodPhase = ResourceLocation.fromNamespaceAndPath(MOD_ID, "merge_voxy_snapshot");
+        ServerWorldEvents.LOAD.addPhaseOrdering(Event.DEFAULT_PHASE, lodPhase);
+        ServerWorldEvents.LOAD.register(lodPhase, (server, level) -> {
+            if (level.dimension() == Level.OVERWORLD) data(level).finishVoxyImport();
         });
         ServerWorldEvents.UNLOAD.register((server, level) -> {
             if (level.dimension() == Level.OVERWORLD) {

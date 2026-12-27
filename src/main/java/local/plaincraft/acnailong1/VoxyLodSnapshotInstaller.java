@@ -32,6 +32,7 @@ public final class VoxyLodSnapshotInstaller {
     public static final String FORMAT = "erdtree_voxy_snapshot_v1";
     public static final String DIRECTORY = "voxy_lod";
     public static final String MARKER_FILE = "plaincraft_ac_nailong_1_voxy_snapshot.json";
+    private static final String GOLDEN_MARKER = "plaincraft_erdtree_voxy_snapshot.json";
     public static final String DISABLE_FLAG = "disable_voxy_snapshot_injection.flag";
     private static final String SNAPSHOT_CONFIG_DIRECTORY = "plaincraft_ac_nailong_1_snapshot";
     private static final String MANIFEST_FILE = "manifest.json";
@@ -113,35 +114,15 @@ public final class VoxyLodSnapshotInstaller {
             Path target = worldIdRoot.resolve("storage");
             Files.createDirectories(worldIdRoot);
             cleanupOldStaging(worldIdRoot);
-            // 数据库已存在时不再放弃，而是**合并**进去。
-            //
-            // 可行前提：本快照的 id_mappings 已按共用的 id 基座重映射（黄金树的 blockId 原样保留，
-            // 我们独有的方块状态追加在其后），因此新增的 mapping 条目与已有条目互不冲突；
-            // 两个城市的 section 键也不重叠（相距约 2 万格）。
-            //
-            // 做法：把已有库整体复制到 staging → 打开 staging → 追加本快照的 mappings/sections
-            //       → 原子替换回 storage。任何一步失败都不会损坏原库（staging 是副本）。
-            boolean merge = false;
-            if (Files.exists(target)) {
-                if (!Files.isDirectory(target) || !isDirectoryEmpty(target)) {
-                    merge = true;
-                    LOGGER.info(
-                        "Sanctuary of the Holy Name Voxy LOD target already holds data; merging this snapshot into it: {}",
-                        target
-                    );
-                } else {
-                    Files.delete(target);
-                }
-            }
-            // 合并时必须**直接打开现有库追加写入**，不能沿用「复制到 staging → 原子替换」：
-            // Windows 不允许用 rename 覆盖一个已存在的非空目录，实测在最后一步抛
-            // AccessDeniedException（staging 里 24,039 个 section 全部写完，只死在换目录）。
-            //
-            // 直接追加的安全性：RocksDB 逐批原子提交；本快照的 id_mappings 与库内完全
-            // 相同（同一份表），重复写入是幂等的；section 键两边相距约 2 万格不重叠。
-            // 因此中途失败最多是少写若干 section，不会损坏已有数据。
+            // 首次建库用临时目录。合装时只追加本城分区，已有映射必须与本批快照一致。
+            if (Files.isDirectory(target) && isDirectoryEmpty(target)) Files.delete(target);
+            boolean merge = Files.exists(target);
             final Path writeTarget;
             if (merge) {
+                if (!Files.isDirectory(target) || !canAppend(worldRoot, worldId, layout, manifest)) {
+                    LOGGER.warn("现有 Voxy 库与圣名城快照未确认共用映射及独立区域，转入串行 MCA 导入。");
+                    return Result.TARGET_OCCUPIED;
+                }
                 writeTarget = target;
             } else {
                 staging = worldIdRoot.resolve("storage.plaincraft-staging-" + UUID.randomUUID()).normalize();
@@ -151,8 +132,8 @@ public final class VoxyLodSnapshotInstaller {
             System.setProperty(ErdtreeSnapshotInstaller.VOXY_IMPORT_STATE_PROPERTY, "active");
             long started = System.nanoTime();
             long transformedBytes;
-            try (VoxyDatabaseWriter writer = new VoxyDatabaseWriter(loader, writeTarget)) {
-                writeMappings(directory.resolve(manifest.mappings.name), manifest, writer);
+            try (VoxyDatabaseWriter writer = new VoxyDatabaseWriter(loader, writeTarget, merge)) {
+                if (!merge) writeMappings(directory.resolve(manifest.mappings.name), manifest, writer);
                 transformedBytes = writeSections(
                     directory.resolve(manifest.sections.name), manifest, layout, writer
                 );
@@ -163,7 +144,7 @@ public final class VoxyLodSnapshotInstaller {
             }
             Marker marker = new Marker(
                 FORMAT, worldId, layout.centerX(), layout.centerZ(), manifest.radius,
-                manifest.mapping_count, manifest.section_count, Instant.now().toString()
+                manifest.mapping_count, manifest.section_count, Instant.now().toString(), manifest.mappings.sha256
             );
             Files.writeString(worldRoot.resolve(MARKER_FILE), GSON.toJson(marker), StandardCharsets.UTF_8);
             System.setProperty(ErdtreeSnapshotInstaller.VOXY_IMPORT_STATE_PROPERTY, "completed");
@@ -187,6 +168,21 @@ public final class VoxyLodSnapshotInstaller {
             }
             return Result.FAILED;
         }
+    }
+
+    private static boolean canAppend(Path worldRoot, String worldId, SanctuaryLayout layout, Manifest manifest)
+            throws IOException {
+        Path marker = worldRoot.resolve(GOLDEN_MARKER);
+        if (!Files.isRegularFile(marker)) return false;
+        Marker tree = GSON.fromJson(Files.readString(marker, StandardCharsets.UTF_8), Marker.class);
+        if (tree == null || !FORMAT.equals(tree.format) || !worldId.equals(tree.worldId)
+                || tree.radius <= 0 || tree.mappings != manifest.mapping_count
+                || !manifest.mappings.sha256.equalsIgnoreCase(tree.mappingSha256)) return false;
+        // 最高层的分区每边 512 格。两中心已对齐，半径向外取整后任一轴分离即可。
+        int size = 32 << (LOD_LEVELS - 1);
+        long extent = (Math.ceilDiv((long) tree.radius, size) + Math.ceilDiv(manifest.radius, size)) * size;
+        return Math.abs((long) layout.centerX() - tree.centerX) >= extent
+                || Math.abs((long) layout.centerZ() - tree.centerZ) >= extent;
     }
 
     private static void validateManifest(SanctuaryLayout layout, Path directory, Manifest manifest) throws Exception {
@@ -292,6 +288,10 @@ public final class VoxyLodSnapshotInstaller {
                     throw new IOException("Invalid Sanctuary of the Holy Name Voxy LOD level " + level);
                 }
                 int sectionSize = 32 << level;
+                int extent = Math.ceilDiv(manifest.radius, sectionSize);
+                if (relativeX < -extent || relativeX >= extent || relativeZ < -extent || relativeZ >= extent) {
+                    throw new IOException("圣名城远景分区越过模板范围，取消本次写入");
+                }
                 int sourceX = Math.floorDiv(manifest.source_center_x, sectionSize) + relativeX;
                 int sourceZ = Math.floorDiv(manifest.source_center_z, sectionSize) + relativeZ;
                 int targetX = Math.floorDiv(layout.centerX(), sectionSize) + relativeX;
@@ -316,6 +316,8 @@ public final class VoxyLodSnapshotInstaller {
                 throw new IOException("Sanctuary of the Holy Name Voxy LOD level " + level + " count mismatch");
             }
         }
+        // 共用黄金树的数据库时，校验通过后再一次提交本城分区。失败关闭只丢弃未提交批次。
+        writer.flushBatch();
         return transformedBytes;
     }
 
@@ -495,6 +497,7 @@ public final class VoxyLodSnapshotInstaller {
     private static final class VoxyDatabaseWriter implements AutoCloseable {
         private static final int BATCH_RECORDS = 2048;
         private static final long BATCH_BYTES = 32L * 1024L * 1024L;
+        private final boolean appendToSharedDatabase;
         private final Object backend;
         private final Object database;
         private final Object worldSections;
@@ -520,7 +523,8 @@ public final class VoxyLodSnapshotInstaller {
         private int queuedRecords;
         private long queuedBytes;
 
-        private VoxyDatabaseWriter(ClassLoader loader, Path path) throws Exception {
+        private VoxyDatabaseWriter(ClassLoader loader, Path path, boolean merge) throws Exception {
+            appendToSharedDatabase = merge;
             Class<?> backendClass = Class.forName(
                 "me.cortex.voxy.common.config.storage.rocksdb.RocksDBStorageBackend", true, loader
             );
@@ -566,7 +570,7 @@ public final class VoxyLodSnapshotInstaller {
             batchPut.invoke(writeBatch, columnFamily, key, value);
             queuedRecords++;
             queuedBytes += key.length + value.length;
-            if (queuedRecords >= BATCH_RECORDS || queuedBytes >= BATCH_BYTES) {
+            if (!appendToSharedDatabase && (queuedRecords >= BATCH_RECORDS || queuedBytes >= BATCH_BYTES)) {
                 flushBatch();
             }
         }
@@ -634,13 +638,7 @@ public final class VoxyLodSnapshotInstaller {
 
         @Override
         public void close() throws Exception {
-            Exception failure = null;
-            try {
-                flushBatch();
-            } catch (Exception exception) {
-                failure = exception;
-            }
-            failure = closeObject(compressor, compressorClose, failure);
+            Exception failure = closeObject(compressor, compressorClose, null);
             freeQuietly(stableStorage);
             stableStorage = null;
             freeQuietly(compressedInputStorage);
@@ -764,7 +762,8 @@ public final class VoxyLodSnapshotInstaller {
         int radius,
         long mappings,
         long sections,
-        String installedAt
+        String installedAt,
+        String mappingSha256
     ) {
     }
 }
