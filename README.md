@@ -31,6 +31,7 @@
   - 自动复算黄金树圣域在本世界的可能中心（基于 `10,000–23,000` 格候选公式与 `GOLDEN_BOUNDARY_HEIGHTS`），优先保证圣名之城与黄金树中心**相距 `>= 5000` 格**且**方位角差 `>= 90°`**（约束过严时按顺序降级为仅保留距离约束或回退候选 0）。
 - **在主世界加载末尾合并 Voxy 远景**
   - 快照与状态目录独立为 `config/plaincraft_ac_nailong_1_snapshot/active/`。
+  - 联机客户端在写入 Voxy 前先核验映射和远景分区两个文件的 SHA-256，再用同一对句柄从头读取。校验期间可取消，摘要错误会在写入前结束该次导入。
   - `ServerWorldEvents.LOAD` 的默认阶段准备地形。后续 `merge_voxy_snapshot` 阶段在黄金树关闭数据库后执行，每个新世界只领取一次本城的写入任务。独立安装时可直接建库。
   - 合装时核对同一世界、映射条目数与 SHA-256、最高层分区范围。逐个验证城市分区坐标及重定位后的键，整份文件校验通过才以一个 RocksDB 批次追加。映射不同、范围重叠或已有库来源不明时，改用 `WorldImporter` 串行导入。
   - `config/plaincraft_ac_nailong_1_snapshot/disable_voxy_snapshot_injection.flag` 存在时暂停预制 LOD 直写、从 MCA 批量导入和联机远景同步。地形照常加载。

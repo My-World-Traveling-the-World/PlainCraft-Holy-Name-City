@@ -26,6 +26,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -72,14 +74,15 @@ final class MultiplayerVoxySnapshotImporter {
             }
             long started = System.nanoTime();
             writeMarker(markerPath, ClientMarker.active(access.worldId(), payload));
-            try {
+            // 先核对两份文件，再注册映射和写分区。复用已校验的句柄，避免途中替换文件后读到另一套数据。
+            try (FileChannel mappings = FileChannel.open(directory.resolve(manifest.mappings.name));
+                 FileChannel sections = FileChannel.open(directory.resolve(manifest.sections.name))) {
+                ByteBuffer buffer = ByteBuffer.allocate(1024 * 1024);
+                verifyBeforeImport(mappings, manifest.mappings, buffer, sessionValid);
+                verifyBeforeImport(sections, manifest.sections, buffer, sessionValid);
                 access.awaitServicesDrained(sessionValid);
-                MappingRemap remap = mergeMappings(
-                    directory.resolve(manifest.mappings.name), manifest, access, world, sessionValid
-                );
-                long transformed = writeSections(
-                    directory.resolve(manifest.sections.name), manifest, payload, remap, access, sessionValid
-                );
+                MappingRemap remap = mergeMappings(mappings, manifest, access, world, sessionValid);
+                long transformed = writeSections(sections, manifest, payload, remap, access, sessionValid);
                 access.flush();
                 writeMarker(markerPath, ClientMarker.completed(access.worldId(), payload));
                 double seconds = (System.nanoTime() - started) / 1_000_000_000.0;
@@ -139,14 +142,14 @@ final class MultiplayerVoxySnapshotImporter {
         return manifest;
     }
 
-    private static MappingRemap mergeMappings(Path path, SnapshotManifest manifest, VoxyAccess access,
+    private static MappingRemap mergeMappings(FileChannel file, SnapshotManifest manifest, VoxyAccess access,
                                                ClientLevel world, BooleanSupplier sessionValid) throws Exception {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         Map<Integer, Integer> blockIds = new HashMap<>();
         Map<Integer, Integer> biomeIds = new HashMap<>();
         Registry<Biome> biomeRegistry = world.registryAccess().registryOrThrow(Registries.BIOME);
         try (DataInputStream input = new DataInputStream(new BufferedInputStream(
-                new DigestInputStream(Files.newInputStream(path), digest), 8 * 1024 * 1024))) {
+                new DigestInputStream(Channels.newInputStream(file), digest), 8 * 1024 * 1024))) {
             if (input.readInt() != MAPPINGS_MAGIC || input.readInt() != FILE_VERSION) {
                 throw new IOException("Invalid Sanctuary of the Holy Name Voxy mapping file header");
             }
@@ -185,7 +188,7 @@ final class MultiplayerVoxySnapshotImporter {
                 throw new IOException("Unexpected trailing data in Sanctuary of the Holy Name Voxy mapping file");
             }
         }
-        verifyDigest(path, manifest.mappings, digest.digest());
+        verifyDigest(manifest.mappings, digest.digest());
         LOGGER.info(
             "Merged Sanctuary of the Holy Name Voxy mappings into active multiplayer world: blocks={}, biomes={}.",
             blockIds.size(), biomeIds.size()
@@ -193,7 +196,7 @@ final class MultiplayerVoxySnapshotImporter {
         return new MappingRemap(blockIds, biomeIds);
     }
 
-    private static long writeSections(Path path, SnapshotManifest manifest, SanctuarySnapshotPayload payload,
+    private static long writeSections(FileChannel file, SnapshotManifest manifest, SanctuarySnapshotPayload payload,
                                       MappingRemap remap, VoxyAccess access,
                                       BooleanSupplier sessionValid) throws Exception {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -201,7 +204,7 @@ final class MultiplayerVoxySnapshotImporter {
         long transformedBytes = 0L;
         SnapshotVoxyImporter.updateProgress(0L, manifest.section_count);
         try (DataInputStream input = new DataInputStream(new BufferedInputStream(
-                new DigestInputStream(Files.newInputStream(path), digest), 16 * 1024 * 1024))) {
+                new DigestInputStream(Channels.newInputStream(file), digest), 16 * 1024 * 1024))) {
             if (input.readInt() != SECTIONS_MAGIC || input.readInt() != FILE_VERSION) {
                 throw new IOException("Invalid Sanctuary of the Holy Name Voxy section file header");
             }
@@ -239,7 +242,7 @@ final class MultiplayerVoxySnapshotImporter {
                 throw new IOException("Unexpected trailing data in Sanctuary of the Holy Name Voxy section file");
             }
         }
-        verifyDigest(path, manifest.sections, digest.digest());
+        verifyDigest(manifest.sections, digest.digest());
         for (int level = 0; level < LOD_LEVELS; level++) {
             if (levelCounts[level] != manifest.level_sections.get(level)) {
                 throw new IOException("Sanctuary of the Holy Name Voxy LOD " + level + " count mismatch");
@@ -306,10 +309,24 @@ final class MultiplayerVoxySnapshotImporter {
         }
     }
 
-    private static void verifyDigest(Path path, FileEntry entry, byte[] digest) throws IOException {
+    /** 每次读取一小段即可响应换世界。大文件只需一块缓冲，导入时仍复查流摘要。 */
+    private static void verifyBeforeImport(FileChannel file, FileEntry entry, ByteBuffer buffer,
+                                           BooleanSupplier sessionValid) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        while (true) {
+            requireSession(sessionValid);
+            buffer.clear();
+            if (file.read(buffer) < 0) break;
+            digest.update(buffer.flip());
+        }
+        verifyDigest(entry, digest.digest());
+        file.position(0);
+    }
+
+    private static void verifyDigest(FileEntry entry, byte[] digest) throws IOException {
         String actual = HexFormat.of().withUpperCase().formatHex(digest);
         if (!actual.equalsIgnoreCase(entry.sha256)) {
-            throw new IOException("Sanctuary of the Holy Name Voxy SHA-256 mismatch: " + path);
+            throw new IOException("Sanctuary of the Holy Name Voxy SHA-256 mismatch: " + entry.name);
         }
     }
 
