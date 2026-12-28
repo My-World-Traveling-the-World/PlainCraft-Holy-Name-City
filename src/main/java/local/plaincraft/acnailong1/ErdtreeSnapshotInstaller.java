@@ -21,7 +21,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletionService;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -117,53 +119,32 @@ public final class ErdtreeSnapshotInstaller {
     /** 与黄金树的最小方位角差（90°）。 */
     private static final double MIN_GOLDEN_ANGLE = Math.PI / 2.0;
 
-    /** 黄金树快照的过渡环外沿半径。 */
-    private static final int GOLDEN_RADIUS = 2600;
-
-    /**
-     * 黄金树快照（golden-erdtree-sanctuary 0.7.17）manifest 里的 32 点边界高度。
-     *
-     * <p>拷成常量是为了在没有装黄金树、或读不到它存档数据时，仍然能按它自己的选点规则
-     * 复算出它在这个世界会落在哪，从而满足「离它至少 5000 格、且不同向」。
-     * 若将来黄金树换了快照，这组数会过时 —— 那只会让避让位置略微偏离，不影响本巨构自身。</p>
-     */
-    private static final int[] GOLDEN_BOUNDARY_HEIGHTS = {
-        63, 72, 63, 63, 63, 123, 98, 67, 64, 63, 63, 63, 64, 89, 63, 83,
-        74, 108, 83, 66, 63, 63, 63, 63, 63, 82, 63, 63, 63, 87, 63, 63
-    };
-
-    /**
-     * 复算黄金树在本世界的中心：按它自己的候选公式取 64 个点，
-     * 用它的边界指纹挑 RMSE 最小的那个 —— 与它 {@code selectLayout} 的判定完全一致。
-     *
-     * @return {@code {centerX, centerZ}}；异常时返回 {@code null}（那就不做避让）
-     */
+    @SuppressWarnings("unchecked")
     private static int[] goldenCenter(ServerLevel level) {
+        FabricLoader loader = FabricLoader.getInstance();
+        Object shared = loader.getObjectShare().get("plaincraft_erdtree_sanctuary:center_v1");
+        if (shared instanceof java.util.function.Function<?, ?> provider) {
+            return ((java.util.function.Function<ServerLevel, int[]>) provider).apply(level);
+        }
+        if (!loader.isModLoaded("plaincraft_erdtree_sanctuary")) return null;
+        // 旧版黄金树未公开中心时，按实际安装的边界指纹复算。
+        Path path = loader.getConfigDir().resolve("plaincraft_erdtree_snapshot/active/manifest.json");
+        if (!Files.isRegularFile(path)) return null;
         try {
-            int[] best = null;
+            Manifest manifest = GSON.fromJson(Files.readString(path), Manifest.class);
+            SanctuaryLayout best = null;
             double bestError = Double.POSITIVE_INFINITY;
-            for (int candidateIndex = 0; candidateIndex < 64; candidateIndex++) {
-                SanctuaryLayout candidate = SanctuaryLayout.goldenCandidate(level.getSeed(), candidateIndex);
-                double error = 0.0;
-                for (int sample = 0; sample < 32; sample++) {
-                    double angle = sample * Math.PI * 2.0 / 32.0;
-                    int blockX = candidate.centerX() + (int) Math.round(Math.cos(angle) * GOLDEN_RADIUS);
-                    int blockZ = candidate.centerZ() + (int) Math.round(Math.sin(angle) * GOLDEN_RADIUS);
-                    int actual = level.getChunkSource().getGenerator().getBaseHeight(
-                        blockX, blockZ, Heightmap.Types.WORLD_SURFACE_WG,
-                        level, level.getChunkSource().randomState()
-                    );
-                    double difference = actual - GOLDEN_BOUNDARY_HEIGHTS[sample];
-                    error += difference * difference;
-                }
+            for (int i = 0; i < 64; i++) {
+                SanctuaryLayout candidate = SanctuaryLayout.goldenCandidate(level.getSeed(), i);
+                double error = boundaryError(level, manifest, candidate);
                 if (error < bestError) {
+                    best = candidate;
                     bestError = error;
-                    best = new int[] { candidate.centerX(), candidate.centerZ() };
                 }
             }
-            return best;
-        } catch (Exception exception) {
-            LOGGER.warn("Unable to derive the Golden Erdtree center; separation constraints are skipped.", exception);
+            return best == null ? null : new int[]{best.centerX(), best.centerZ()};
+        } catch (Exception failure) {
+            LOGGER.warn("无法读取旧版黄金树的实际边界指纹", failure);
             return null;
         }
     }
@@ -198,9 +179,9 @@ public final class ErdtreeSnapshotInstaller {
     private static double boundaryError(ServerLevel level, Manifest manifest, SanctuaryLayout candidate) {
         double error = 0.0;
         for (int sample = 0; sample < 32; sample++) {
-            double angle = sample * Math.PI * 2.0 / 32.0;
-            int blockX = candidate.centerX() + (int) Math.round(Math.cos(angle) * manifest.transition_outer_radius);
-            int blockZ = candidate.centerZ() + (int) Math.round(Math.sin(angle) * manifest.transition_outer_radius);
+            int[] offset = manifest.boundaryOffset(sample);
+            int blockX = candidate.centerX() + offset[0];
+            int blockZ = candidate.centerZ() + offset[1];
             int actual = level.getChunkSource().getGenerator().getBaseHeight(
                 blockX, blockZ, Heightmap.Types.WORLD_SURFACE_WG,
                 level, level.getChunkSource().randomState()
@@ -271,25 +252,44 @@ public final class ErdtreeSnapshotInstaller {
     }
 
     public static Result install(ServerLevel level, SanctuarySavedData data, SanctuaryLayout layout, boolean newWorld) {
-        if (data.snapshotInjected()) {
-            return Result.ALREADY_INJECTED;
+        Path worldRoot = level.getServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
+        Path wal = worldRoot.resolve(WAL_FILE);
+        Path markerPath = worldRoot.resolve(MARKER_FILE);
+        SnapshotPublication.World world = new SnapshotPublication.World(
+            WAL_FILE, level.getSeed(), layout.centerX(), layout.centerZ()
+        );
+        // 正常存档直接沿用 SavedData。若标记已落盘而 SavedData 尚未保存，恢复提交状态即可。
+        if (!data.snapshotInjected() || Files.exists(wal)) {
+            try {
+                if (Files.isRegularFile(markerPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    Marker marker = GSON.fromJson(Files.readString(markerPath), Marker.class);
+                    if (marker != null && FORMAT.equals(marker.format()) && world.equals(marker.world())
+                            && marker.transaction() != null && marker.regions() > 0) {
+                        if (!data.snapshotInjected()) data.markSnapshotInjected(FORMAT);
+                        finishPublication(wal, world, marker.transaction());
+                    } else if (!data.snapshotInjected()) {
+                        LOGGER.warn("保留已有的巨构安装标记，跳过写入 {}", markerPath);
+                        return Result.EXISTING_WORLD;
+                    }
+                }
+            } catch (Exception exception) {
+                LOGGER.warn("巨构安装标记读取失败，保留现场 {}", markerPath, exception);
+                if (!data.snapshotInjected()) return Result.FAILED;
+            }
         }
-        if (!newWorld) {
-            LOGGER.info("Sanctuary of the Holy Name snapshot injection skipped for an existing world without a snapshot marker.");
-            return Result.EXISTING_WORLD;
-        }
+        if (data.snapshotInjected()) return Result.ALREADY_INJECTED;
+        if (!newWorld && !Files.isRegularFile(wal)) return Result.EXISTING_WORLD;
         Path snapshot = FabricLoader.getInstance().getConfigDir()
             .resolve(CONFIG_DIRECTORY).resolve(ACTIVE_DIRECTORY);
         Path manifestPath = snapshot.resolve(MANIFEST_FILE);
         if (!Files.isRegularFile(manifestPath)) {
-            LOGGER.warn("Sanctuary of the Holy Name snapshot is not installed at {}; the world will be generated with procedural terrain.", snapshot);
+            LOGGER.warn("圣名之城快照缺失，跳过城市及专属群系 {}", snapshot);
             return Result.SNAPSHOT_MISSING;
         }
-        Set<Path> created = ConcurrentHashMap.newKeySet();
-        Path worldRoot = level.getServer().getWorldPath(LevelResource.ROOT);
-        Path wal = worldRoot.resolve(WAL_FILE);
         try {
-            recoverInterruptedInstall(worldRoot, wal);
+            // 在校验和改写之前登记新世界。以后只允许同模组、同种子和同一布局的在途事务重试。
+            SnapshotPublication publication = SnapshotPublication.begin(wal, world, newWorld);
+            String manifestHash = SnapshotPublication.digest(manifestPath);
             Manifest manifest = GSON.fromJson(Files.readString(manifestPath, StandardCharsets.UTF_8), Manifest.class);
             validateManifest(level, layout, manifest);
             List<RegionSource> sources = regionSources(snapshot, manifest);
@@ -308,53 +308,78 @@ public final class ErdtreeSnapshotInstaller {
                 Path destination = destinationRegion.resolve(
                     "r." + (coordinate.x() + offsetRegionsX) + "." + (coordinate.z() + offsetRegionsZ) + ".mca"
                 );
-                if (Files.exists(destination)) {
-                    LOGGER.warn("Sanctuary of the Holy Name snapshot target is already generated: {}. Injection is refused.", destination);
-                    return Result.TARGET_OCCUPIED;
-                }
                 targets.add(new RegionTarget(source, destination));
             }
-            writeWal(wal, worldRoot, targets);
             long started = System.nanoTime();
-            RewriteSummary rewrite = rewriteRegions(
-                targets, offsetChunksX, offsetChunksZ, manifest.data_version, created
-            );
-            long chunks = rewrite.chunks();
+            List<Path> destinations = targets.stream().map(RegionTarget::destination).toList();
+            if (!publication.resume(destinations, manifestHash)) {
+                List<RegionTarget> staged = targets.stream()
+                    .map(target -> new RegionTarget(target.source(), publication.staged(target.destination())))
+                    .toList();
+                Map<String, String> hashes = new ConcurrentHashMap<>();
+                RewriteSummary rewrite = rewriteRegions(
+                    staged, offsetChunksX, offsetChunksZ, manifest.data_version, hashes
+                );
+                publication.prepared(manifestHash, rewrite.chunks(), hashes);
+            }
+            publication.publish(destinations);
+            long chunks = publication.chunks();
             Marker marker = new Marker(
                 FORMAT, layout.centerX(), layout.centerZ(), manifest.core_radius,
                 manifest.transition_outer_radius, targets.size(), chunks,
-                Instant.now().toString()
+                Instant.now().toString(), world, publication.transaction()
             );
-            Files.writeString(worldRoot.resolve(MARKER_FILE), GSON.toJson(marker), StandardCharsets.UTF_8);
-            Files.deleteIfExists(wal);
-            if (VoxyLodSnapshotInstaller.injectionDisabled()) {
-                System.setProperty(VOXY_IMPORT_STATE_PROPERTY, "disabled");
-                LOGGER.info("圣名城已暂停 Voxy 远景直写与 MCA 批量导入，地形快照正常加载。");
-            } else {
-                data.deferVoxyImport(() -> installVoxy(level, layout, snapshot, worldRoot, targets));
-            }
+            // 这里是地形提交点。后续清理和远景导入失败均不回滚已交付的世界。
+            SnapshotPublication.writeAtomic(markerPath, GSON.toJson(marker), false);
             data.markSnapshotInjected(FORMAT);
+            finishPublication(wal, world, publication.transaction());
+            optionalVoxy(() -> {
+                if (VoxyLodSnapshotInstaller.injectionDisabled()) {
+                    System.setProperty(VOXY_IMPORT_STATE_PROPERTY, "disabled");
+                    LOGGER.info("圣名城已暂停 Voxy 远景直写与 MCA 批量导入，地形快照正常加载。");
+                } else {
+                    data.deferVoxyImport(() -> optionalVoxy(() -> installVoxy(level, layout, snapshot, worldRoot, targets)));
+                }
+            });
             double seconds = (System.nanoTime() - started) / 1_000_000_000.0;
             LOGGER.info(
                 "Sanctuary of the Holy Name snapshot injection complete before player entry: center=({}, {}), regions={}, chunks={}, seconds={}.",
                 layout.centerX(), layout.centerZ(), targets.size(), chunks, String.format("%.2f", seconds)
             );
             return Result.INJECTED;
+        } catch (java.nio.file.FileAlreadyExistsException exception) {
+            LOGGER.warn("巨构目标已被占用，保留现有区块 {}", exception.getFile());
+            return Result.TARGET_OCCUPIED;
         } catch (Exception exception) {
-            LOGGER.error("Sanctuary of the Holy Name snapshot injection failed; created Region files will be removed.", exception);
-            for (Path path : created) {
-                try {
-                    Files.deleteIfExists(path);
-                } catch (IOException cleanupException) {
-                    LOGGER.error("Unable to remove incomplete snapshot Region file {}", path, cleanupException);
-                }
-            }
-            try {
-                Files.deleteIfExists(wal);
-            } catch (IOException cleanupException) {
-                LOGGER.error("Unable to remove snapshot WAL {}", wal, cleanupException);
-            }
+            LOGGER.error("巨构安装未完成，保留安装记录及现有区块 {}", wal, exception);
             return Result.FAILED;
+        }
+    }
+
+    static boolean hasPublishedRegion(ServerLevel level, SanctuaryLayout layout) {
+        Path wal = level.getServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().resolve(WAL_FILE);
+        try {
+            return SnapshotPublication.hasPublishedRegion(wal, new SnapshotPublication.World(
+                    WAL_FILE, level.getSeed(), layout.centerX(), layout.centerZ()));
+        } catch (Exception error) {
+            LOGGER.warn("无法确认圣名之城是否有已交付的区域，保留安装记录 {}", wal, error);
+            return false;
+        }
+    }
+
+    private static void finishPublication(Path wal, SnapshotPublication.World world, UUID transaction) {
+        try {
+            SnapshotPublication.finish(wal, world, transaction);
+        } catch (Exception exception) {
+            LOGGER.warn("地形已提交，安装记录将在下次加载时继续清理 {}", wal, exception);
+        }
+    }
+
+    private static void optionalVoxy(Runnable task) {
+        try {
+            task.run();
+        } catch (Exception | LinkageError exception) {
+            LOGGER.warn("地形已提交，Voxy 可选远景导入失败", exception);
         }
     }
 
@@ -445,7 +470,13 @@ public final class ErdtreeSnapshotInstaller {
         }
         if (manifest.region_files != null && !manifest.region_files.isEmpty()) {
             List<RegionSource> sources = new ArrayList<>(manifest.region_files.size());
+            Set<RegionCoordinate> coordinates = new java.util.HashSet<>();
             for (RegionEntry entry : manifest.region_files) {
+                RegionCoordinate actual = RegionCoordinate.parse(entry.name);
+                if (!coordinates.add(actual) || (entry.region_x != null && actual.x() != entry.region_x)
+                        || (entry.region_z != null && actual.z() != entry.region_z)) {
+                    throw new IOException("重复或不匹配的区域坐标 " + entry.name);
+                }
                 Path path = region.resolve(entry.name).normalize();
                 if (!path.getParent().equals(region.normalize()) || !Files.isRegularFile(path)) {
                     throw new IOException("Invalid Sanctuary of the Holy Name Region entry " + entry.name);
@@ -486,7 +517,7 @@ public final class ErdtreeSnapshotInstaller {
     }
 
     private static RewriteSummary rewriteRegions(List<RegionTarget> targets, int offsetChunksX, int offsetChunksZ,
-                                                 int dataVersion, Set<Path> created)
+                                                 int dataVersion, Map<String, String> hashes)
             throws IOException, NoSuchAlgorithmException {
         int processors = Runtime.getRuntime().availableProcessors();
         int workers = Math.min(targets.size(), Math.max(1, Math.min(6, processors / 2)));
@@ -516,7 +547,8 @@ public final class ErdtreeSnapshotInstaller {
                         target.source().path(), target.destination(), coordinate.x(), coordinate.z(),
                         offsetChunksX, offsetChunksZ, dataVersion
                     );
-                    created.add(target.destination());
+                    Path output = target.destination();
+                    hashes.put(output.getFileName().toString(), SnapshotPublication.digest(output));
                     return new RegionRewriteResult(result, verifyNanos);
                 }));
             }
@@ -609,35 +641,6 @@ public final class ErdtreeSnapshotInstaller {
         return String.format("%.2f", bytes / 1024.0 / 1024.0 / 1024.0);
     }
 
-    private static void writeWal(Path wal, Path worldRoot, List<RegionTarget> targets) throws IOException {
-        StringBuilder content = new StringBuilder();
-        content.append(FORMAT).append('\n');
-        for (RegionTarget target : targets) {
-            content.append(worldRoot.relativize(target.destination())).append('\n');
-        }
-        Files.writeString(wal, content, StandardCharsets.UTF_8);
-    }
-
-    private static void recoverInterruptedInstall(Path worldRoot, Path wal) throws IOException {
-        if (!Files.isRegularFile(wal)) {
-            return;
-        }
-        List<String> lines = Files.readAllLines(wal, StandardCharsets.UTF_8);
-        if (lines.isEmpty() || !FORMAT.equals(lines.getFirst())) {
-            throw new IOException("Unknown Sanctuary of the Holy Name snapshot WAL format");
-        }
-        for (int index = 1; index < lines.size(); index++) {
-            Path candidate = worldRoot.resolve(lines.get(index)).normalize();
-            if (!candidate.startsWith(worldRoot) || !candidate.getParent().equals(worldRoot.resolve("region"))) {
-                throw new IOException("Unsafe Sanctuary of the Holy Name snapshot WAL path " + candidate);
-            }
-            Files.deleteIfExists(candidate);
-            Files.deleteIfExists(McaRegionRelocator.temporaryPath(candidate));
-        }
-        Files.deleteIfExists(wal);
-        LOGGER.warn("Recovered an interrupted Sanctuary of the Holy Name snapshot installation before retrying.");
-    }
-
     public enum Result {
         INJECTED(true),
         ALREADY_INJECTED(true),
@@ -670,10 +673,21 @@ public final class ErdtreeSnapshotInstaller {
         private String structures;
         private String scheduled_ticks;
         private List<Integer> boundary_heights = List.of();
+        private int[][] boundary_offsets;
+
+        // 圆周可能落在未保存的边界区块上，V2 记录真正用于量高的列。
+        private int[] boundaryOffset(int sample) {
+            if (boundary_offsets != null) return boundary_offsets[sample];
+            double angle = sample * Math.PI * 2.0 / 32.0;
+            return new int[]{(int) Math.round(Math.cos(angle) * transition_outer_radius),
+                             (int) Math.round(Math.sin(angle) * transition_outer_radius)};
+        }
         private List<RegionEntry> region_files = List.of();
     }
 
     private static final class RegionEntry {
+        private Integer region_x;
+        private Integer region_z;
         private String name;
         private long bytes;
         private String sha256;
@@ -709,6 +723,7 @@ public final class ErdtreeSnapshotInstaller {
     }
 
     private record Marker(String format, int centerX, int centerZ, int coreRadius, int transitionOuterRadius,
-                          int regions, long chunks, String installedAt) {
+                          int regions, long chunks, String installedAt,
+                          SnapshotPublication.World world, UUID transaction) {
     }
 }

@@ -13,7 +13,6 @@ import net.minecraft.world.level.biome.Climate;
 public final class SanctuaryRuntime {
     private static final Map<Climate.Sampler, Context> CONTEXTS = new IdentityHashMap<>();
     private static volatile SamplerContext[] contextSnapshot = new SamplerContext[0];
-    private static volatile SamplerContext lastLookup;
 
     /**
      * 被标记为「主世界」的 BiomeSource 实例集合（按身份比较）。
@@ -37,7 +36,7 @@ public final class SanctuaryRuntime {
     private SanctuaryRuntime() {
     }
 
-    private static final Set<Holder<Biome>> SANCTUARY_BIOMES = Collections.synchronizedSet(new LinkedHashSet<>());
+    private static volatile Set<Holder<Biome>> activeBiomes = Set.of();
 
     /** 登记一个「主世界」BiomeSource，使其 {@code possibleBiomes()} 可被注入圣域群系。 */
     public static synchronized void markOverworldSource(BiomeSource source) {
@@ -71,10 +70,6 @@ public final class SanctuaryRuntime {
             layout, coreBiome, middleBiome, outerBiome, transitionBiome, externalHydrology
         ));
         rebuildSnapshot();
-        SANCTUARY_BIOMES.add(coreBiome);
-        SANCTUARY_BIOMES.add(middleBiome);
-        SANCTUARY_BIOMES.add(outerBiome);
-        SANCTUARY_BIOMES.add(transitionBiome);
     }
 
     public static synchronized void unregister(Climate.Sampler sampler) {
@@ -83,13 +78,9 @@ public final class SanctuaryRuntime {
     }
 
     public static Context get(Climate.Sampler sampler) {
-        SamplerContext cached = lastLookup;
-        if (cached != null && cached.sampler() == sampler) {
-            return cached.context();
-        }
+        // 只读一次当前世界列表，防止卸载期间的旧查询把已注销的布局重新写回缓存。
         for (SamplerContext entry : contextSnapshot) {
             if (entry.sampler() == sampler) {
-                lastLookup = entry;
                 return entry.context();
             }
         }
@@ -105,16 +96,22 @@ public final class SanctuaryRuntime {
     }
 
     public static Set<Holder<Biome>> biomes() {
-        synchronized (SANCTUARY_BIOMES) {
-            return Set.copyOf(SANCTUARY_BIOMES);
-        }
+        return activeBiomes;
     }
 
     private static void rebuildSnapshot() {
+        // 卸载时一起释放旧注册表的群系持有者，防止下一个世界看到已卸载的实例。
+        Set<Holder<Biome>> biomes = new LinkedHashSet<>();
+        for (Context context : CONTEXTS.values()) {
+            biomes.add(context.coreBiome());
+            biomes.add(context.middleBiome());
+            biomes.add(context.outerBiome());
+            biomes.add(context.transitionBiome());
+        }
+        activeBiomes = Set.copyOf(biomes);
         contextSnapshot = CONTEXTS.entrySet().stream()
                 .map(entry -> new SamplerContext(entry.getKey(), entry.getValue()))
                 .toArray(SamplerContext[]::new);
-        lastLookup = null;
     }
 
     private record SamplerContext(Climate.Sampler sampler, Context context) {

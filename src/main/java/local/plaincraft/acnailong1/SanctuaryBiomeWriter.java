@@ -33,10 +33,13 @@ public final class SanctuaryBiomeWriter {
             }
         }
 
+        boolean changed = false;
         LevelChunkSection[] sections = chunk.getSections();
         for (int sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
             LevelChunkSection section = sections[sectionIndex];
             PalettedContainerRO<Holder<Biome>> original = section.getBiomes();
+            if (matches(original, sanctuaryColumns)) continue;
+            changed = true;
             int sectionY = chunk.getMinSection() + sectionIndex;
             int quartY = QuartPos.fromSection(sectionY);
             section.fillBiomesFromNoise((sampleQuartX, sampleQuartY, sampleQuartZ, ignoredSampler) -> {
@@ -53,7 +56,18 @@ public final class SanctuaryBiomeWriter {
                 );
             }, sampler, quartX, quartY, quartZ);
         }
-        chunk.setUnsaved(true);
+        if (changed) chunk.setUnsaved(true);
+        return changed;
+    }
+
+    // 只比较保护范围内的列。边缘区块的其他群系由原生成器维护。
+    private static boolean matches(PalettedContainerRO<Holder<Biome>> original, Holder<Biome>[] columns) {
+        for (int i = 0; i < columns.length; i++) {
+            if (columns[i] == null) continue;
+            for (int y = 0; y < 4; y++) {
+                if (!columns[i].equals(original.get(i % 4, y, i / 4))) return false;
+            }
+        }
         return true;
     }
 }
