@@ -4,7 +4,7 @@
 
 ### PlainCraft Holy Name City
 
-**山顶的中央教堂俯瞰层层街巷，城西、城南和城东的三座塔楼各有一座信标。**
+**从城西花市出发，顺着石阶与花廊登上钟山，三座信标塔和中央教堂为城里的旅人指路。**
 
 [![Version](https://img.shields.io/badge/Version-0.2.5-gold?style=flat-square)](gradle.properties)
 [![Mod ID](https://img.shields.io/badge/Mod%20ID-ac__nailong__1-4a90e2?style=flat-square)](src/main/resources/fabric.mod.json)
@@ -21,11 +21,13 @@
 
 ## 🏛️ 圣名之城三维图鉴
 
-**V2 第十四轮仅供预览，正式客户端使用 V1 快照。** 从中央教堂向外看，北垣的织屋排着两行斜窗，东南窑街用横披窗采光。走到屋檐下，沿花廊和井亭可以找到通往各家店面的门。
+**V2 · 新世界实测版**　1,016 个门牌下有 1,483 个楼面。可以按街区、职业或门牌浏览街面、楼梯与房间。 从中央教堂向外看，北垣的织屋排着两行斜窗，东南窑街用横披窗采光。走到屋檐下，沿花廊和井亭可以找到通往各家店面的门。
 
 [![圣名之城 V2 全城预览，点击在 GitHub 旋转查看](docs/gallery/preview.jpg)](docs/gallery/city.stl)
 
-**[在 GitHub 旋转查看全城](docs/gallery/city.stl)** · **[下载彩色交互图鉴](https://github.com/My-World-Traveling-the-World/PlainCraft-Holy-Name-City/raw/refs/heads/main/docs/gallery/index.html)** · [城内看点](docs/README.md)
+**[在 GitHub 旋转查看全城](docs/gallery/city.stl)** · **[下载彩色交互图鉴](https://github.com/My-World-Traveling-the-World/PlainCraft-Holy-Name-City/raw/refs/heads/main/index.html)** · [城内看点](docs/README.md)
+
+整合包本轮使用第十四轮地形，共 16 个区域文件、12,892 个区块。图鉴可单独离线打开。新世界安装还需对应的 MCA 地形包，旧版 Voxy 远景已暂停自动导入，待加载完成后重新提取。[V2 快照与远景设置](快照安装说明.md)
 
 下载 `index.html` 后用浏览器打开，**211 个逐方块镜头覆盖 23 组街景**。在搜索框输入门牌、街区、职业或坐标，从 **1,016 个门牌** 中选一处。点击「1 层」「2 层」「屋顶」查看对应楼面，也可以直接搜索「西街修图塔」，从底层的图桌一路看到塔顶的蓝榻。
 

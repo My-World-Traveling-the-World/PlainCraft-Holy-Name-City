@@ -4,9 +4,9 @@
 
 ## 圣名之城三维导览
 
-**V2 仅供预览，正式客户端使用 V1 快照。** 在 GitHub 旋转模型，可以看清山顶中央教堂、三座信标塔与城墙的位置。下载彩色图鉴后，用浏览器打开 `index.html`。
+**V2 城内街区已进入客户端实测。** 在 GitHub 旋转模型，可以看清山顶中央教堂、三座信标塔与城墙的位置。下载彩色图鉴后，用浏览器打开 `index.html`。
 
-[全城三维模型](gallery/city.stl) · [下载彩色交互图鉴](https://github.com/My-World-Traveling-the-World/PlainCraft-Holy-Name-City/raw/refs/heads/main/docs/gallery/index.html) · [全城预览图](gallery/preview.jpg)
+[全城三维模型](gallery/city.stl) · [下载彩色交互图鉴](https://github.com/My-World-Traveling-the-World/PlainCraft-Holy-Name-City/raw/refs/heads/main/index.html) · [全城预览图](gallery/preview.jpg)
 
 ![春汛街钟、灯匠门前、过街花桥和双梯书廊](gallery/details.jpg)
 
