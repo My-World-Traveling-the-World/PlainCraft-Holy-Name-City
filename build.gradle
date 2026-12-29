@@ -61,3 +61,15 @@ loom {
         }
     }
 }
+
+// 复用安装器已有编译依赖，直接离线验证区域改写入口与发布事务。
+sourceSets {
+    mcaTest { compileClasspath = sourceSets.main.output + sourceSets.main.compileClasspath }
+}
+def checkMca = tasks.register('checkMca', JavaExec) {
+    dependsOn mcaTestClasses
+    classpath = sourceSets.mcaTest.output + sourceSets.mcaTest.compileClasspath
+    workingDir = layout.buildDirectory.get().asFile
+    mainClass = 'local.plaincraft.acnailong1.McaRegionRelocatorCheck'
+}
+check.dependsOn(checkMca)

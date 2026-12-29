@@ -10,16 +10,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -289,8 +286,8 @@ public final class ErdtreeSnapshotInstaller {
         try {
             // 在校验和改写之前登记新世界。以后只允许同模组、同种子和同一布局的在途事务重试。
             SnapshotPublication publication = SnapshotPublication.begin(wal, world, newWorld);
-            String manifestHash = SnapshotPublication.digest(manifestPath);
-            Manifest manifest = GSON.fromJson(Files.readString(manifestPath, StandardCharsets.UTF_8), Manifest.class);
+            var input = SnapshotPublication.readManifest(manifestPath);
+            Manifest manifest = GSON.fromJson(input.json(), Manifest.class);
             validateManifest(level, layout, manifest);
             List<RegionSource> sources = regionSources(snapshot, manifest);
             if (sources.isEmpty()) {
@@ -312,7 +309,7 @@ public final class ErdtreeSnapshotInstaller {
             }
             long started = System.nanoTime();
             List<Path> destinations = targets.stream().map(RegionTarget::destination).toList();
-            if (!publication.resume(destinations, manifestHash)) {
+            if (!publication.resume(destinations, input.sha256())) {
                 List<RegionTarget> staged = targets.stream()
                     .map(target -> new RegionTarget(target.source(), publication.staged(target.destination())))
                     .toList();
@@ -320,7 +317,7 @@ public final class ErdtreeSnapshotInstaller {
                 RewriteSummary rewrite = rewriteRegions(
                     staged, offsetChunksX, offsetChunksZ, manifest.data_version, hashes
                 );
-                publication.prepared(manifestHash, rewrite.chunks(), hashes);
+                publication.prepared(input.sha256(), rewrite.chunks(), hashes);
             }
             publication.publish(destinations);
             long chunks = publication.chunks();
@@ -496,29 +493,10 @@ public final class ErdtreeSnapshotInstaller {
         }
     }
 
-    private static void verifySource(RegionSource source) throws IOException, NoSuchAlgorithmException {
-        if (source.bytes() >= 0 && Files.size(source.path()) != source.bytes()) {
-            throw new IOException("Sanctuary of the Holy Name Region size mismatch: " + source.path());
-        }
-        if (source.sha256() != null && !source.sha256().isBlank()) {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            try (InputStream stream = Files.newInputStream(source.path())) {
-                byte[] buffer = new byte[1024 * 1024];
-                int read;
-                while ((read = stream.read(buffer)) >= 0) {
-                    digest.update(buffer, 0, read);
-                }
-            }
-            String actual = HexFormat.of().withUpperCase().formatHex(digest.digest());
-            if (!actual.equalsIgnoreCase(source.sha256())) {
-                throw new IOException("Sanctuary of the Holy Name Region SHA-256 mismatch: " + source.path());
-            }
-        }
-    }
-
-    private static RewriteSummary rewriteRegions(List<RegionTarget> targets, int offsetChunksX, int offsetChunksZ,
-                                                 int dataVersion, Map<String, String> hashes)
+    static RewriteSummary rewriteRegions(List<RegionTarget> targets, int offsetChunksX, int offsetChunksZ,
+                                         int dataVersion, Map<String, String> hashes)
             throws IOException, NoSuchAlgorithmException {
+        boolean directCopy = offsetChunksX == 0 && offsetChunksZ == 0;
         int processors = Runtime.getRuntime().availableProcessors();
         int workers = Math.min(targets.size(), Math.max(1, Math.min(6, processors / 2)));
         AtomicInteger threadIds = new AtomicInteger();
@@ -540,15 +518,23 @@ public final class ErdtreeSnapshotInstaller {
             for (RegionTarget target : targets) {
                 futures.add(completion.submit(() -> {
                     long verifyStarted = System.nanoTime();
-                    verifySource(target.source());
+                    RegionSource source = target.source();
+                    if (!directCopy) {
+                        if (source.bytes() >= 0) source.verifySize(Files.size(source.path()));
+                        if (source.hasDigest()) source.verifyDigest(SnapshotPublication.digest(source.path()));
+                    }
                     long verifyNanos = System.nanoTime() - verifyStarted;
-                    RegionCoordinate coordinate = RegionCoordinate.parse(target.source().path().getFileName().toString());
+                    RegionCoordinate coordinate = RegionCoordinate.parse(source.path().getFileName().toString());
+                    Path output = target.destination();
                     McaRegionRelocator.Result result = McaRegionRelocator.relocate(
-                        target.source().path(), target.destination(), coordinate.x(), coordinate.z(),
+                        source.path(), output, coordinate.x(), coordinate.z(),
                         offsetChunksX, offsetChunksZ, dataVersion
                     );
-                    Path output = target.destination();
-                    hashes.put(output.getFileName().toString(), SnapshotPublication.digest(output));
+                    // 直拷复用发布摘要。旧清单缺少摘要时，逐块验证暂存文件再登记。
+                    long outputStarted = System.nanoTime();
+                    String digest = source.verifyStaged(result, coordinate, dataVersion);
+                    verifyNanos += System.nanoTime() - outputStarted;
+                    hashes.put(output.getFileName().toString(), digest);
                     return new RegionRewriteResult(result, verifyNanos);
                 }));
             }
@@ -689,23 +675,65 @@ public final class ErdtreeSnapshotInstaller {
         private Integer region_x;
         private Integer region_z;
         private String name;
-        private long bytes;
+        // 仅列文件名的旧清单与扫描目录共用 -1，显式写入的长度仍须核对。
+        private long bytes = -1L;
         private String sha256;
     }
 
-    private record RegionSource(Path path, long bytes, String sha256) {
+    record RegionSource(Path path, long bytes, String sha256) {
+        boolean hasDigest() {
+            return sha256 != null && !sha256.isBlank();
+        }
+
+        void verifySize(long actual) throws IOException {
+            if (bytes >= 0 && bytes != actual) {
+                throw new IOException("Sanctuary of the Holy Name Region size mismatch: " + path);
+            }
+        }
+
+        String verifyStaged(McaRegionRelocator.Result result, RegionCoordinate coordinate, int dataVersion)
+                throws IOException, NoSuchAlgorithmException {
+            Path output = result.destination();
+            try {
+                if (result.copied()) verifySize(result.outputBytes());
+                String digest = SnapshotPublication.digest(output);
+                if (result.copied()) {
+                    if (hasDigest()) {
+                        verifyDigest(digest);
+                    } else {
+                        var checked = McaRegionRelocator.validate(output, coordinate.x(), coordinate.z(), dataVersion);
+                        if (checked.chunks() != result.chunks()) throw new IOException("暂存区块数量变化 " + output);
+                    }
+                }
+                return digest;
+            } catch (IOException | NoSuchAlgorithmException failure) {
+                // 仅撤回本任务刚生成且未登记的文件，保留原始校验错误。
+                try {
+                    Files.deleteIfExists(output);
+                } catch (IOException cleanup) {
+                    failure.addSuppressed(cleanup);
+                }
+                throw failure;
+            }
+        }
+
+        void verifyDigest(String actual) throws IOException {
+            if (!actual.equalsIgnoreCase(sha256)) {
+                throw new IOException("Sanctuary of the Holy Name Region SHA-256 mismatch: " + path);
+            }
+        }
     }
 
-    private record RegionTarget(RegionSource source, Path destination) {
+    record RegionTarget(RegionSource source, Path destination) {
     }
 
     private record RegionRewriteResult(McaRegionRelocator.Result result, long verifyNanos) {
     }
 
-    private record RewriteSummary(long chunks, long sourceBytes, long outputBytes, long rawBytes,
-                                  long wallNanos, long verifyNanos, long readNanos, long decodeNanos,
-                                  long patchNanos, long encodeNanos, long writeNanos,
-                                  int workers, int copiedRegions) {
+    record RewriteSummary(long chunks, long sourceBytes, long outputBytes, long rawBytes,
+                          long wallNanos, long verifyNanos, long readNanos, long decodeNanos,
+                          long patchNanos, long encodeNanos, long writeNanos,
+                          int workers, int copiedRegions) {
     }
 
     private record RegionCoordinate(int x, int z) {

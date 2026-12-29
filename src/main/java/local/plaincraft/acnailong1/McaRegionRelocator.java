@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.zip.DataFormatException;
@@ -23,7 +24,8 @@ final class McaRegionRelocator {
     private static final int SECTOR_BYTES = 4096;
     private static final int HEADER_BYTES = 8192;
     private static final int MAX_CHUNK_BYTES = 16 * 1024 * 1024;
-    private static final byte[] ZERO_PADDING = new byte[SECTOR_BYTES];
+    private static final int CHUNK_HEADER_BYTES = Integer.BYTES + 1;
+    private static final int MAX_INLINE_PAYLOAD = 255 * SECTOR_BYTES - CHUNK_HEADER_BYTES;
 
     private McaRegionRelocator() {
     }
@@ -59,6 +61,8 @@ final class McaRegionRelocator {
             List<ChunkLocation> chunkLocations = readLocations(source, input.length(), locations);
             chunkLocations.sort(Comparator.comparingInt(ChunkLocation::sectorOffset));
             output.setLength(HEADER_BYTES);
+            output.seek(HEADER_BYTES);
+            byte[] header = new byte[CHUNK_HEADER_BYTES];
             int timestamp = (int) Instant.now().getEpochSecond();
             BinaryNbtRelocator relocator = new BinaryNbtRelocator();
             for (ChunkLocation location : chunkLocations) {
@@ -67,12 +71,13 @@ final class McaRegionRelocator {
                 }
                 long readStarted = System.nanoTime();
                 input.seek((long) location.sectorOffset() * SECTOR_BYTES);
-                int length = input.readInt();
-                if (length < 1 || length + 4 > location.sectorCount() * SECTOR_BYTES) {
+                input.readFully(header);
+                int length = readInt(header, 0);
+                if (length < 1 || length > location.sectorCount() * SECTOR_BYTES - Integer.BYTES) {
                     throw new IOException("Invalid Sanctuary of the Holy Name chunk length in " + source
                         + " slot " + location.slot());
                 }
-                int compression = input.readUnsignedByte();
+                int compression = header[4] & 0xff;
                 if ((compression & 0x80) != 0) {
                     throw new IOException("External .mcc chunks are not supported by Sanctuary of the Holy Name snapshots");
                 }
@@ -100,7 +105,7 @@ final class McaRegionRelocator {
                 long encodeStarted = System.nanoTime();
                 int encodedLength = codec.encode(compression, rawLength);
                 encodeNanos += System.nanoTime() - encodeStarted;
-                int recordBytes = encodedLength + 5;
+                int recordBytes = encodedLength + CHUNK_HEADER_BYTES;
                 int sectors = (recordBytes + SECTOR_BYTES - 1) / SECTOR_BYTES;
                 if (sectors > 255) {
                     throw new IOException("Sanctuary of the Holy Name snapshot chunk requires external .mcc storage");
@@ -109,14 +114,14 @@ final class McaRegionRelocator {
                 writeInt(outputTimestamps, location.slot() * 4, timestamp);
 
                 long writeStarted = System.nanoTime();
-                output.seek((long) currentSector * SECTOR_BYTES);
-                output.writeInt(encodedLength + 1);
-                output.writeByte(compression);
-                output.write(codec.encoded(compression), 0, encodedLength);
-                int padding = sectors * SECTOR_BYTES - recordBytes;
-                if (padding > 0) {
-                    output.write(ZERO_PADDING, 0, padding);
-                }
+                // 解码后数据已在 raw 或 encoded 中，复用输入区拼成完整扇区，顺序写入一次。
+                int paddedBytes = sectors * SECTOR_BYTES;
+                byte[] record = codec.input(paddedBytes);
+                writeInt(record, 0, encodedLength + 1);
+                record[4] = (byte) compression;
+                System.arraycopy(codec.encoded(compression), 0, record, CHUNK_HEADER_BYTES, encodedLength);
+                Arrays.fill(record, recordBytes, paddedBytes, (byte) 0);
+                output.write(record, 0, paddedBytes);
                 writeNanos += System.nanoTime() - writeStarted;
                 currentSector += sectors;
                 chunks++;
@@ -156,14 +161,16 @@ final class McaRegionRelocator {
             input.readFully(locations);
             List<ChunkLocation> chunkLocations = readLocations(region, input.length(), locations);
             BinaryNbtRelocator relocator = new BinaryNbtRelocator();
+            byte[] header = new byte[CHUNK_HEADER_BYTES];
             for (ChunkLocation location : chunkLocations) {
                 input.seek((long) location.sectorOffset() * SECTOR_BYTES);
-                int length = input.readInt();
-                if (length < 1 || length + 4 > location.sectorCount() * SECTOR_BYTES) {
+                input.readFully(header);
+                int length = readInt(header, 0);
+                if (length < 1 || length > location.sectorCount() * SECTOR_BYTES - Integer.BYTES) {
                     throw new IOException("Invalid relocated chunk length in " + region
                         + " slot " + location.slot());
                 }
-                int compression = input.readUnsignedByte();
+                int compression = header[4] & 0xff;
                 if ((compression & 0x80) != 0) {
                     throw new IOException("External .mcc chunks are not supported by Sanctuary of the Holy Name snapshots");
                 }
@@ -191,22 +198,24 @@ final class McaRegionRelocator {
         Files.deleteIfExists(temporary);
         long started = System.nanoTime();
         int chunks;
-        try (RandomAccessFile input = new RandomAccessFile(source.toFile(), "r")) {
-            if (input.length() < HEADER_BYTES) {
-                throw new IOException("Sanctuary of the Holy Name Region header is truncated: " + source);
-            }
-            byte[] locations = new byte[SECTOR_BYTES];
-            input.readFully(locations);
-            chunks = readLocations(source, input.length(), locations).size();
-        }
+        long bytes;
         try {
             Files.copy(source, temporary, StandardCopyOption.REPLACE_EXISTING);
+            // 长度与区块计数均来自将要发布的副本，换源不会混用两份区域文件的元数据。
+            try (RandomAccessFile input = new RandomAccessFile(temporary.toFile(), "r")) {
+                bytes = input.length();
+                if (bytes < HEADER_BYTES) {
+                    throw new IOException("Sanctuary of the Holy Name Region header is truncated: " + source);
+                }
+                byte[] locations = new byte[SECTOR_BYTES];
+                input.readFully(locations);
+                chunks = readLocations(temporary, bytes, locations).size();
+            }
             moveAtomically(temporary, destination);
         } catch (IOException exception) {
             Files.deleteIfExists(temporary);
             throw exception;
         }
-        long bytes = Files.size(destination);
         return new Result(
             destination, chunks, bytes, bytes, 0L, System.nanoTime() - started,
             0L, 0L, 0L, 0L, 0L, true
@@ -220,7 +229,7 @@ final class McaRegionRelocator {
             int location = readInt(locations, slot * 4);
             int sectorOffset = location >>> 8;
             int sectorCount = location & 0xFF;
-            if (sectorOffset == 0) {
+            if (location == 0) {
                 continue;
             }
             if (sectorOffset < 2 || sectorCount == 0
@@ -295,12 +304,25 @@ final class McaRegionRelocator {
         }
 
         private int encode(int compression, int rawLength) throws IOException {
-            return switch (compression) {
-                case 1 -> encodeGzip(rawLength);
-                case 2 -> encodeZlib(rawLength);
+            int length = switch (compression) {
+                case 1 -> encodeGzip(rawLength, Deflater.BEST_SPEED);
+                case 2 -> encodeZlib(rawLength, deflater);
                 case 3 -> rawLength;
                 default -> throw new IOException("Unsupported Sanctuary of the Holy Name chunk compression " + compression);
             };
+            if (length <= MAX_INLINE_PAYLOAD || compression == 3) {
+                return length;
+            }
+            // 快压可能把原本能内联的记录挤出 255 扇区。只重试一次，后续区块继续用快压。
+            if (compression == 1) {
+                return encodeGzip(rawLength, Deflater.DEFAULT_COMPRESSION);
+            }
+            Deflater normal = new Deflater();
+            try {
+                return encodeZlib(rawLength, normal);
+            } finally {
+                normal.end();
+            }
         }
 
         private int decodeZlib(int inputLength) throws IOException {
@@ -331,8 +353,8 @@ final class McaRegionRelocator {
         private int decodeGzip(int inputLength) throws IOException {
             int total = 0;
             try (GZIPInputStream stream = new GZIPInputStream(new ByteArrayInputStream(input, 0, inputLength))) {
-                while (true) {
-                    raw = ensureCapacity(raw, total + 64 * 1024);
+                while (total < MAX_CHUNK_BYTES) {
+                    raw = ensureCapacity(raw, Math.min(MAX_CHUNK_BYTES, total + 64 * 1024));
                     int count = stream.read(raw, total, raw.length - total);
                     if (count < 0) {
                         return total;
@@ -342,6 +364,11 @@ final class McaRegionRelocator {
                     }
                     total += count;
                 }
+                // 达到上限还要校验流尾，恰好读满时无需再扩容。
+                if (stream.read() != -1) {
+                    throw new IOException("Sanctuary of the Holy Name gzip chunk exceeds the safe in-memory limit");
+                }
+                return total;
             }
         }
 
@@ -351,7 +378,7 @@ final class McaRegionRelocator {
             return inputLength;
         }
 
-        private int encodeZlib(int rawLength) throws IOException {
+        private int encodeZlib(int rawLength, Deflater deflater) throws IOException {
             deflater.reset();
             deflater.setInput(raw, 0, rawLength);
             deflater.finish();
@@ -367,9 +394,9 @@ final class McaRegionRelocator {
             return total;
         }
 
-        private int encodeGzip(int rawLength) throws IOException {
+        private int encodeGzip(int rawLength, int level) throws IOException {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream(Math.max(8192, rawLength / 4));
-            try (FastGzipOutputStream stream = new FastGzipOutputStream(bytes)) {
+            try (LevelGzipOutputStream stream = new LevelGzipOutputStream(bytes, level)) {
                 stream.write(raw, 0, rawLength);
             }
             byte[] result = bytes.toByteArray();
@@ -392,7 +419,8 @@ final class McaRegionRelocator {
                     throw new IOException("Sanctuary of the Holy Name chunk exceeds the safe in-memory limit: " + required);
                 }
             }
-            return new byte[capacity];
+            // 解压和压缩都可能在一条记录写到一半时扩容，必须保留已处理的前缀。
+            return Arrays.copyOf(buffer, capacity);
         }
 
         @Override
@@ -402,10 +430,10 @@ final class McaRegionRelocator {
         }
     }
 
-    private static final class FastGzipOutputStream extends GZIPOutputStream {
-        private FastGzipOutputStream(ByteArrayOutputStream output) throws IOException {
+    private static final class LevelGzipOutputStream extends GZIPOutputStream {
+        private LevelGzipOutputStream(ByteArrayOutputStream output, int level) throws IOException {
             super(output, 64 * 1024);
-            def.setLevel(Deflater.BEST_SPEED);
+            def.setLevel(level);
         }
     }
 

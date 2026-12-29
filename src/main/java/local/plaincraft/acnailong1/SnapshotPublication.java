@@ -33,7 +33,17 @@ final class SnapshotPublication {
     record World(String module, long seed, int centerX, int centerZ) {}
 
     private record Journal(String version, World world, UUID transaction, String manifest,
-                           long chunks, Map<String, String> regions) {}
+                           long chunks, Map<String, String> regions, Set<String> staging) {}
+
+    record ManifestSnapshot(String json, String sha256) {}
+
+    /** 清单可被整份替换，解析和事务摘要必须使用同一次读取的原始字节。 */
+    static ManifestSnapshot readManifest(Path path) throws IOException, NoSuchAlgorithmException {
+        byte[] bytes = Files.readAllBytes(path);
+        String json = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+        String sha256 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        return new ManifestSnapshot(json, sha256);
+    }
 
     private SnapshotPublication(Path wal, Journal journal) {
         this.wal = wal;
@@ -46,7 +56,7 @@ final class SnapshotPublication {
         Journal journal;
         if (Files.notExists(wal, LinkOption.NOFOLLOW_LINKS)) {
             if (!newWorld) throw new IOException("当前世界没有可恢复的巨构安装记录");
-            journal = new Journal(VERSION, world, UUID.randomUUID(), null, 0L, Map.of());
+            journal = new Journal(VERSION, world, UUID.randomUUID(), null, 0L, Map.of(), Set.of());
             writeAtomic(wal, JSON.toJson(journal), false);
         } else {
             journal = read(wal);
@@ -106,6 +116,7 @@ final class SnapshotPublication {
         }
         if (Files.notExists(stage, LinkOption.NOFOLLOW_LINKS)) Files.createDirectory(stage);
         if (!Files.isDirectory(stage, LinkOption.NOFOLLOW_LINKS)) throw new IOException("无效临时目录 " + stage);
+        if (!prepared) prepareStage(targets);
         for (Path target : targets) {
             if (!Files.isDirectory(target.getParent(), LinkOption.NOFOLLOW_LINKS)) {
                 throw new IOException("无效区块目录 " + target.getParent());
@@ -115,11 +126,7 @@ final class SnapshotPublication {
             if (occupied && (!prepared || !Files.notExists(file, LinkOption.NOFOLLOW_LINKS))) {
                 throw new FileAlreadyExistsException(target.toString());
             }
-            if (!prepared) {
-                // 仍处在改写阶段。残片只可能在本次事务自己的命名空间内。
-                Files.deleteIfExists(file);
-                continue;
-            }
+            if (!prepared) continue;
             String expected = journal.regions().get(target.getFileName().toString());
             Path current = occupied ? target : file;
             if (expected == null || !Files.isRegularFile(current, LinkOption.NOFOLLOW_LINKS)
@@ -131,8 +138,39 @@ final class SnapshotPublication {
         return prepared;
     }
 
+    /** 先记录本轮临时文件的归属。换源缩小范围时也能找回上次中断留下的区域。 */
+    private void prepareStage(List<Path> targets) throws IOException {
+        Set<String> names = new HashSet<>();
+        for (Path target : targets) names.add(target.getFileName().toString());
+        // 旧事务没有清单，沿用旧规则，只处理本轮同名的暂存文件。
+        Set<String> previous = journal.staging() == null ? names : journal.staging();
+        for (String name : previous) {
+            if (!name.matches("r\\.-?\\d+\\.-?\\d+\\.mca")) throw new IOException("无效暂存区域名 " + name);
+            Path file = stage.resolve(name);
+            discardStaged(file);
+            discardStaged(McaRegionRelocator.temporaryPath(file));
+        }
+        if (names.equals(journal.staging())) return;
+        for (String name : names) {
+            Path file = stage.resolve(name);
+            if (!Files.notExists(file, LinkOption.NOFOLLOW_LINKS)
+                    || !Files.notExists(McaRegionRelocator.temporaryPath(file), LinkOption.NOFOLLOW_LINKS)) {
+                throw new FileAlreadyExistsException(file.toString());
+            }
+        }
+        Journal pending = new Journal(VERSION, journal.world(), transaction(), null, 0L, Map.of(), names);
+        writeAtomic(wal, JSON.toJson(pending), true);
+        journal = pending;
+    }
+
+    private static void discardStaged(Path file) throws IOException {
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return;
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw new IOException("无效暂存文件 " + file);
+        Files.delete(file);
+    }
+
     void prepared(String manifest, long chunks, Map<String, String> regions) throws IOException {
-        Journal complete = new Journal(VERSION, journal.world(), transaction(), manifest, chunks, Map.copyOf(regions));
+        Journal complete = new Journal(VERSION, journal.world(), transaction(), manifest, chunks, Map.copyOf(regions), null);
         writeAtomic(wal, JSON.toJson(complete), true);
         journal = complete;
     }
