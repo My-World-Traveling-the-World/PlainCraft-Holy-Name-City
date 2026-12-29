@@ -2,9 +2,9 @@
 
 # 🏛️ 云游四海 · 圣名之城
 
-### PlainCraft Holy Name City (`ac_nailong_1`)
+### PlainCraft Holy Name City
 
-基于 `golden-erdtree-sanctuary` 架构演进而来的独立巨构快照模组：开局完成城市 `.mca` 地形与 Voxy LOD 快速重定位及合并追加，并自动避让黄金树圣域。
+**山顶的中央教堂俯瞰层层街巷，城西、城南和城东的三座塔楼各有一座信标。**
 
 [![Version](https://img.shields.io/badge/Version-0.2.5-gold?style=flat-square)](gradle.properties)
 [![Mod ID](https://img.shields.io/badge/Mod%20ID-ac__nailong__1-4a90e2?style=flat-square)](src/main/resources/fabric.mod.json)
@@ -15,41 +15,58 @@
 [![GitHub Stars](https://img.shields.io/github/stars/My-World-Traveling-the-World/PlainCraft-Holy-Name-City?style=flat-square)](https://github.com/My-World-Traveling-the-World/PlainCraft-Holy-Name-City/stargazers)
 [![GitHub Issues](https://img.shields.io/github/issues/My-World-Traveling-the-World/PlainCraft-Holy-Name-City?style=flat-square)](https://github.com/My-World-Traveling-the-World/PlainCraft-Holy-Name-City/issues)
 
-[文档中心](docs/README.md) · [玩法机制](docs/guide/gameplay.md) · [已知问题](docs/maintenance/known-issues.md) · [云游四海主页](https://github.com/My-World-Traveling-the-World)
+[文档中心](docs/README.md) · [快照安装与定位](docs/guide/gameplay.md) · [已知问题](docs/maintenance/known-issues.md) · [制作记录](TASKS.md) · [云游四海主页](https://github.com/My-World-Traveling-the-World)
 
 </div>
 
----
+## 🏛️ 圣名之城三维图鉴
 
-## ✨ 核心特性
+**V2 仅供预览，正式客户端使用 V1 快照。** 这一轮的钟街、图阁、花厅和晷院都在城墙内。先从中央教堂认清全城方位，再沿街找一找钟表匠、制图师和园丁的工作间。
 
-- **纯快照地形，无程序化地形改写（`SanctuaryLayout` / `SanctuaryExternalHydrology`）**
-  - 删除原黄金树圣域的全部程序化地形、河网与地表噪声逻辑；城市本体（半径 `647` 格）与过渡环（外沿半径 `1024` 格，对应 `4×4` Region 内切圆）地形完全来自 `.mca` 快照。
-  - `ChunkGeneratorMixin` 仅保留特征阶段前的群系覆盖（`SanctuaryBiomeWriter`），并移除 `NoiseBasedChunkGeneratorMixin` 以避免改写外部地形。
-- **智能选址与黄金树避让（`ErdtreeSnapshotInstaller.selectLayout`）**
-  - 在距离世界原点 `10,000–17,000` 格、按 `512` 格（Region）对齐的 64 个候选中，依据 32 点边界高度指纹选出贴合地势的最佳城市中心。
-  - 自动复算黄金树圣域在本世界的可能中心（基于 `10,000–23,000` 格候选公式与 `GOLDEN_BOUNDARY_HEIGHTS`），优先保证圣名之城与黄金树中心**相距 `>= 5000` 格**且**方位角差 `>= 90°`**（约束过严时按顺序降级为仅保留距离约束或回退候选 0）。
-- **在主世界加载末尾合并 Voxy 远景**
-  - 快照与状态目录独立为 `config/plaincraft_ac_nailong_1_snapshot/active/`。
-  - 联机客户端在写入 Voxy 前先核验映射和远景分区两个文件的 SHA-256，再用同一对句柄从头读取。校验期间可取消，摘要错误会在写入前结束该次导入。
-  - `ServerWorldEvents.LOAD` 的默认阶段准备地形。后续 `merge_voxy_snapshot` 阶段在黄金树关闭数据库后执行，每个新世界只领取一次本城的写入任务。独立安装时可直接建库。
-  - 合装时核对同一世界、映射条目数与 SHA-256、最高层分区范围。逐个验证城市分区坐标及重定位后的键，整份文件校验通过才以一个 RocksDB 批次追加。映射不同、范围重叠或已有库来源不明时，改用 `WorldImporter` 串行导入。
-  - `config/plaincraft_ac_nailong_1_snapshot/disable_voxy_snapshot_injection.flag` 存在时暂停预制 LOD 直写、从 MCA 批量导入和联机远景同步。地形照常加载。
-  - 单机回退和联机导入与黄金树共用一个队列。联机按本城 1,024 格半径校验。等待结束后复核世界，重复导入、取消、标记写入失败均配对归还已取得的引用。
-- **群系覆盖与共存命令**
-  - 提供两档实际分区（核心区 `r <= 647` 与过渡环 `647 < r <= 1024`），并为主世界 `BiomeSource` 做白名单维度隔离。
-  - 注册 `/holy_name_city locate` 与 `/ac_nailong_1 sanctuary locate`（OP 等级 2），不占用黄金树的 `/erdtree` 命令根，支持双模组同装共存。
-  - 保留圣域范围内紫水晶风铃与信标环境音效；已移除黄金树粒子与设置菜单界面。
+[![圣名之城 V2 全城预览，点击在 GitHub 旋转查看](docs/gallery/preview.jpg)](docs/gallery/city.stl)
+
+**[在 GitHub 旋转查看全城](docs/gallery/city.stl)** · **[下载彩色交互图鉴](https://github.com/My-World-Traveling-the-World/PlainCraft-Holy-Name-City/raw/refs/heads/main/docs/gallery/index.html)** · [城内看点](docs/README.md)
+
+下载 `index.html` 后用浏览器打开，65 个逐方块镜头覆盖 13 组街景。可看夜景、切换楼层，也能从旧街走到室内。试着找出城里的两面钟，一面是钟街上指向三点的街钟，另一面是日晷铺券门上指向十点的小钟。
+
+| 城内去处 | 值得停步的地方 |
+| --- | --- |
+| **钟街** | 西巷与东环道在钟塔下相接。白石拱廊一侧是钟匠铺，另一侧的晨邮局用四种颜色给信件分路。 |
+| **图阁** | 顺着山墙上的罗盘找到海图馆。铜梁下悬着一艘双帆船，登上南侧木梯，白帆和浅蓝帆就在看台前。 |
+| **花厅** | 穿过老井旁的白石券门，八角玻璃亭里长着一株樱树。沿双梯登上书廊，可以俯看楼下的育苗格。 |
+| **晷院** | 沿东巷的矮灯走进院子。晷盘上四盏地灯和八枚金刻度围成一圈，券下长凳正对着晷针。 |
 
 ---
 
-## 🧭 选址与 Voxy 合并流程
+## 🧭 在新世界找到圣名之城
+
+圣名之城是独立的 Fabric 模组。创建新世界时，它在主世界为整座城市选址，把预制的建筑、街道和周边地形一起写入存档。可与黄金树圣域一同安装。
+
+1. 安装模组和下方列出的必需依赖，将城市快照的 `manifest.json` 和 `region/` 放入 `config/plaincraft_ac_nailong_1_snapshot/active/`。如需预制 Voxy 远景，将 `voxy_lod/` 放在同级目录。[快照目录与存档标记](docs/guide/gameplay.md)
+2. 创建新世界，进入主世界。具有 **OP 等级 2** 权限的玩家可用 `/holy_name_city locate` 查询城心的 X、Z 坐标。别名为 `/ac_nailong_1 sanctuary locate`。
+3. 从外围的自然过渡带走向城心，距中心 647 格以内就是「圣名之庭」。沿途可听到紫水晶风铃和偶尔响起的信标声。
+
+---
+
+## 🗺️ 城市选址与地形
+
+| 项目 | 生成规则 |
+| --- | --- |
+| 城市范围 | `SanctuaryLayout` 将半径 647 格以内划为核心区，过渡带向外延伸至 1,024 格。地形、水系和建筑均来自 4 × 4 个 `.mca` 区域文件。 |
+| 群系 | `ChunkGeneratorMixin` 在地表装饰生成前调用 `SanctuaryBiomeWriter` 写入主世界的城市群系，区块加载时再次校正。 |
+| 选址 | `ErdtreeSnapshotInstaller.selectLayout` 在距世界原点约 10,000 至 17,000 格的范围内选取 64 个候选中心，按 512 格对齐。逐一比较快照边界 32 个位置与当地地表的高度，选取误差最小的合格地点。 |
+| 黄金树避让 | 合装时优先读取黄金树公开的中心坐标。若旧版仅提供快照清单，则按清单的边界高度复算。两地中心优先相隔至少 5,000 格，方位角相差至少 90°。若无合适地点，先仅按距离筛选，最后回退到候选 0。 |
+| 区块保护 | `ac_nailong_1:bounds_v1` 提供城心坐标、过渡带外半径和区块边长。河流、长城和道路可据此避让城市与边缘整块写入的地形。 |
+
+### Voxy 远景合并
+
+主世界在 `ServerWorldEvents.LOAD` 默认阶段准备地形，随后进入 `merge_voxy_snapshot` 阶段。单独安装时可直接创建远景库。与黄金树同装时，圣名之城等黄金树关闭数据库后再写入，每个新世界只领取一次本城任务。
 
 ```mermaid
 flowchart TD
-    A["主世界 ServerWorldEvents.LOAD"] --> B["复算黄金树可能中心 (r=10000..23000)"]
-    B --> C["筛选圣名之城候选 (r=10000..17000, 512 对齐)"]
-    C --> D["约束: 距黄金树 >= 5000 且方位角差 >= 90°"]
+    A["加载新主世界"] --> B["合装时读取或复算黄金树中心"]
+    B --> C["筛选按 512 格对齐的候选中心"]
+    C --> D["按避让条件和边界高差选址"]
     D --> E["McaRegionRelocator 写入 world/region/*.mca"]
     E --> J{"已暂停 Voxy 快照导入?"}
     J -->|"是"| K["仅加载 MCA 地形"]
@@ -58,8 +75,12 @@ flowchart TD
     G -->|"是"| H{"同世界、同映射、分区分离？"}
     H -->|"是"| L["只追加城市分区"]
     H -->|"否"| M["排队从 MCA 导入"]
-    G -->|"否"| I["经临时 staging 目录原子创建新库"]
+    G -->|"否"| I["在临时目录建库后原子移入"]
 ```
+
+- **合装检查**　核对世界标识、映射条目数、SHA-256 和最高层分区范围。城市分区坐标与重定位后的键全部通过校验，才以一个 RocksDB 批次追加。映射不同、范围重叠或已有库来源不明时，改用 `WorldImporter` 串行导入。
+- **联机同步**　客户端按 1,024 格半径核验远景，先检查映射文件和分区文件的 SHA-256，再用原文件句柄从头读取。可在校验期间取消，摘要错误会在写入前结束该次导入。单机回退与联机导入和黄金树共用队列，排队结束后复核世界，并在重复导入、取消或标记写入失败时释放引用。
+- **暂停远景导入**　在 `config/plaincraft_ac_nailong_1_snapshot/` 下放置 `disable_voxy_snapshot_injection.flag`，可同时暂停预制 LOD 直写、从 MCA 批量导入和联机远景同步。
 
 ---
 
@@ -85,12 +106,11 @@ flowchart TD
 - [已知问题与历史继承说明](docs/maintenance/known-issues.md)
 - [历史快照安装说明（0.7.12.2）](快照安装说明.md) · [历史更新说明（0.7.12.2）](更新说明-0.7.12.2.md)
 - [贡献指南](CONTRIBUTING.md)
+
 ---
 
 ## 🧩 云游四海生态
 
-本项目属于 **[云游四海（PlainCraft）](https://github.com/My-World-Traveling-the-World)** Minecraft 1.21.1 Fabric 开源模组生态：
-
-- 🌏 **[云游四海组织主页](https://github.com/My-World-Traveling-the-World)** — 全生态 44 个公开模组/组件索引与世界生成架构总览
+- 🌏 **[云游四海组织主页](https://github.com/My-World-Traveling-the-World)** — Minecraft 1.21.1 Fabric 模组索引与世界生成架构总览
 - 🔌 **[PlainCraft-Worldgen-API](https://github.com/My-World-Traveling-the-World/PlainCraft-Worldgen-API)** — 公共世界生成与负载协同前置契约（`roadweaver_api`）
 - 🌊 **[Streams-Reflowing](https://github.com/My-World-Traveling-the-World/Streams-Reflowing)** → 🏯 **[PlainCraft-Great-Wall](https://github.com/My-World-Traveling-the-World/PlainCraft-Great-Wall)** → 🛤️ **[Roadweaver-Remastered](https://github.com/My-World-Traveling-the-World/Roadweaver-Remastered)** — 主世界严格串行生成核心三部曲
