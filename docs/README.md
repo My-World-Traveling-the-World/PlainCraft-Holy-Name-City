@@ -4,6 +4,10 @@
 
 ## 圣名之城三维导览
 
+在图鉴中搜索门牌 `1017`（西岭观星阁）、`1018`（栀灯书室）或 `1019`（飞花织坊）。灯庭新增 58 个室内镜头，35 户大屋另有木箱。原门槛和室内地板有一格高差，开门后可跳上。
+
+![阶地住宅室内](gallery/terrace-homes.jpg)
+
 **V2 城内街区已进入客户端实测。** 在 GitHub 旋转模型，可以看清山顶中央教堂、三座信标塔与城墙的位置。解压全景包，保留 `docs/gallery/terrain/`，再打开根目录 `index.html`。
 
 [全城三维模型](gallery/city.stl) · [下载完整全景 ZIP](https://github.com/My-World-Traveling-the-World/PlainCraft-Holy-Name-City/archive/refs/heads/main.zip) · [全城预览图](gallery/preview.jpg)
