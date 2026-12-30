@@ -1,6 +1,6 @@
 # 已知问题与历史继承说明
 
-本文档如实记录当前仓库（`ac_nailong_1` `0.2.5`）的已知构建限制以及从上游 `golden-erdtree-sanctuary` 继承而来的历史遗留命名与文件。
+本文档如实记录当前仓库（`ac_nailong_1` `0.2.6`）的已知构建限制以及从上游 `golden-erdtree-sanctuary` 继承而来的历史遗留命名与文件。
 
 ## 1. `build.gradle` 硬编码本地依赖路径
 

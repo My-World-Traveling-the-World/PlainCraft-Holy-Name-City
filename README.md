@@ -6,7 +6,7 @@
 
 **穿过月牙灯桥，到北垣上街看猎户的标靶与彩窗，再沿花廊登上钟山。**
 
-[![Version](https://img.shields.io/badge/Version-0.2.5-gold?style=flat-square)](gradle.properties)
+[![Version](https://img.shields.io/badge/Version-0.2.6-gold?style=flat-square)](gradle.properties)
 [![Mod ID](https://img.shields.io/badge/Mod%20ID-ac__nailong__1-4a90e2?style=flat-square)](src/main/resources/fabric.mod.json)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-62b47a?style=flat-square)](https://www.minecraft.net/)
 [![Fabric Loader](https://img.shields.io/badge/Fabric%20Loader-%3E%3D0.16.0-dbd0b4?style=flat-square)](https://fabricmc.net/)
@@ -19,7 +19,7 @@
 
 </div>
 
-## 🏛️ 花街匠居 · V2 第二十三轮
+## 🏛️ 彩脊绣街 · V2 第二十五轮
 
 圣名之城是一座建在 Minecraft 主世界山坡上的城市。四层街道环绕钟山，从中央教堂望下去，三座信标塔标出方向。沿石阶走进花市，帆幡下有摊车和茶座，街边的工坊一路开到城门。
 
@@ -27,9 +27,11 @@
 
 ![花街匠居的月牙灯桥与猎户标靶架](docs/gallery/highlights.jpg)
 
+在城里找「百脊天窗」，可从檐上辨认工坊和住家。沿拼花街面转入花岸，再进屋看窗色、织毯和临窗回廊。全景新增 28 处取景。 [查看彩脊绣街](index.html#city-v853)
+
 ### 打开三维图鉴
 
-完整解压 ZIP，保留 `docs/gallery/terrain/` 目录，用浏览器打开仓库根目录的 [index.html](index.html)。离线图鉴收录 **7 个主题、52 个片区、853 个镜头和 1,180 个门牌**。
+完整解压 ZIP，保留 `docs/gallery/terrain/` 目录，用浏览器打开仓库根目录的 [index.html](index.html)。离线图鉴收录 **8 个主题、59 个片区、881 个镜头和 1,180 个门牌**。
 
 - **景点**　按主题分类，再选片区，或直接搜索景名。全城有 423 条步行路线。搜「花信街的两扇门」，点「步行」选「藤架干花廊」，拖动滑块沿金线前进。点「全景」回到整座城。
 - **房屋**　输入四位门牌号，按回车进屋。搜索框也能跨片区查职业和坐标。点「剖切」看不同楼层，选「门面」或「檐脊」看外观。
@@ -90,7 +92,7 @@
 
 ## 🧭 在新世界找到圣名之城
 
-圣名之城是独立的 Fabric 模组，可与黄金树圣域一同安装。客户端使用模组 `0.2.5` 和第二十三轮「花街匠居」地形副本。整合包另行提供游戏用的 MCA 快照，含 16 个区域文件、12,892 个区块。当前暂停 Voxy 远景自动导入。[V2 快照安装说明](快照安装说明.md)
+圣名之城是独立的 Fabric 模组，可与黄金树圣域一同安装。客户端使用模组 `0.2.6` 和第二十五轮「彩脊绣街」地形副本。整合包另行提供游戏用的 MCA 快照，含 16 个区域文件、12,892 个区块。当前暂停 Voxy 远景自动导入。[V2 快照安装说明](快照安装说明.md)
 
 1. 安装模组和下方列出的必需依赖，将城市快照的 `manifest.json` 和 `region/` 放入 `config/plaincraft_ac_nailong_1_snapshot/active/`。[快照目录与存档标记](docs/guide/gameplay.md)
 2. 创建新世界，进入主世界。具有 **OP 等级 2** 权限的玩家可用 `/holy_name_city locate` 查询城心的 X、Z 坐标。别名为 `/ac_nailong_1 sanctuary locate`。
