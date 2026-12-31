@@ -60,7 +60,9 @@ public final class ErdtreeSnapshotInstaller {
                     || manifest.boundary_heights == null || manifest.boundary_heights.size() != 32) {
                 return null;
             }
+            SnapshotProgress.stage("核对黄金树位置");
             int[] golden = goldenCenter(level);
+            SnapshotProgress.stage("选择位置");
             SanctuaryLayout best = null;
             double bestError = Double.POSITIVE_INFINITY;
             for (int candidateIndex = 0; candidateIndex < 64; candidateIndex++) {
@@ -314,11 +316,13 @@ public final class ErdtreeSnapshotInstaller {
                     .map(target -> new RegionTarget(target.source(), publication.staged(target.destination())))
                     .toList();
                 Map<String, String> hashes = new ConcurrentHashMap<>();
+                SnapshotProgress.count("搬迁地形区域", 0, staged.size());
                 RewriteSummary rewrite = rewriteRegions(
                     staged, offsetChunksX, offsetChunksZ, manifest.data_version, hashes
                 );
                 publication.prepared(input.sha256(), rewrite.chunks(), hashes);
             }
+            SnapshotProgress.stage("提交地形区域");
             publication.publish(destinations);
             long chunks = publication.chunks();
             Marker marker = new Marker(
@@ -332,9 +336,11 @@ public final class ErdtreeSnapshotInstaller {
             finishPublication(wal, world, publication.transaction());
             optionalVoxy(() -> {
                 if (VoxyLodSnapshotInstaller.injectionDisabled()) {
+                    SnapshotProgress.voxyResult(VoxyLodSnapshotInstaller.Result.DISABLED);
                     System.setProperty(VOXY_IMPORT_STATE_PROPERTY, "disabled");
                     LOGGER.info("圣名城已暂停 Voxy 远景直写与 MCA 批量导入，地形快照正常加载。");
                 } else {
+                    SnapshotProgress.stage("地形已就绪，等待远景");
                     data.deferVoxyImport(() -> optionalVoxy(() -> installVoxy(level, layout, snapshot, worldRoot, targets)));
                 }
             });
@@ -376,13 +382,16 @@ public final class ErdtreeSnapshotInstaller {
         try {
             task.run();
         } catch (Exception | LinkageError exception) {
+            SnapshotProgress.voxyResult(VoxyLodSnapshotInstaller.Result.FAILED);
             LOGGER.warn("地形已提交，Voxy 可选远景导入失败", exception);
         }
     }
 
     private static void installVoxy(ServerLevel level, SanctuaryLayout layout, Path snapshot,
                                     Path worldRoot, List<RegionTarget> targets) {
+        SnapshotProgress.stage("准备 Voxy 远景");
         var result = VoxyLodSnapshotInstaller.install(level, layout, snapshot, worldRoot);
+        SnapshotProgress.voxyResult(result);
         if (result.fallbackImporterRecommended()) {
             prepareVoxyImport(worldRoot, targets);
         } else if (result.installed()) {
@@ -401,9 +410,11 @@ public final class ErdtreeSnapshotInstaller {
             }
             Files.writeString(pending, FORMAT, StandardCharsets.UTF_8);
             System.setProperty(VOXY_IMPORT_STATE_PROPERTY, "pending");
+            SnapshotProgress.voxyStatus("等待 MCA 远景导入");
             LOGGER.info("Prepared {} hard-linked Region files for Voxy loading-screen import.", targets.size());
         } catch (Exception exception) {
             System.setProperty(VOXY_IMPORT_STATE_PROPERTY, "failed");
+            SnapshotProgress.voxyStatus("远景转交失败");
             LOGGER.warn("Unable to prepare Voxy snapshot import links; MCA injection remains valid.", exception);
             try {
                 cleanupVoxyImport(directory, pending);
@@ -554,6 +565,7 @@ public final class ErdtreeSnapshotInstaller {
                 RegionRewriteResult rewritten = completion.take().get();
                 McaRegionRelocator.Result result = rewritten.result();
                 completed++;
+                SnapshotProgress.count("搬迁地形区域", completed, targets.size());
                 chunks += result.chunks();
                 sourceBytes += result.sourceBytes();
                 outputBytes += result.outputBytes();

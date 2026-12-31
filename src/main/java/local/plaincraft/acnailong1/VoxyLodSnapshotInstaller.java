@@ -292,6 +292,7 @@ public final class VoxyLodSnapshotInstaller {
             if (count != manifest.section_count) {
                 throw new IOException("Sanctuary of the Holy Name Voxy section count mismatch");
             }
+            SnapshotProgress.count("写入远景小节", 0, count);
             for (long index = 0; index < count; index++) {
                 int level = input.readUnsignedByte();
                 int relativeX = input.readInt();
@@ -316,10 +317,14 @@ public final class VoxyLodSnapshotInstaller {
                 writer.putSection(targetKey, relocated);
                 levelCounts[level]++;
                 transformedBytes += relocated.length;
+                if ((index + 1) % 1024 == 0 || index + 1 == count) {
+                    SnapshotProgress.count("写入远景小节", index + 1, count);
+                }
                 if ((index + 1) % 25000L == 0L || index + 1 == count) {
                     LOGGER.info("Sanctuary of the Holy Name Voxy LOD injection: {}/{} sections.", index + 1, count);
                 }
             }
+            SnapshotProgress.stage("校验并提交远景");
             if (input.read() != -1) {
                 throw new IOException("Unexpected trailing data in Sanctuary of the Holy Name Voxy section file");
             }

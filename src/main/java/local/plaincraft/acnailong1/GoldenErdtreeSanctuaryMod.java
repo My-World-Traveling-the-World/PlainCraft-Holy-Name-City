@@ -51,6 +51,7 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        SnapshotProgress.register();
         // 跨模组规划只读取已注册的主世界布局。后台线程无需访问 SavedData、重选位置或加载区块。
         Function<ServerLevel, int[]> bounds = level -> {
             if (level == null || level.dimension() != Level.OVERWORLD) return null;
@@ -93,12 +94,15 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                 level.getChunkSource().getGenerator().getBiomeSource());
             SanctuarySavedData data = data(level);
             boolean newWorld = !data.initialized();
+            SnapshotProgress.stage(newWorld ? "选择位置" : "检查存档");
             var sampler = level.getChunkSource().randomState().sampler();
             SanctuaryLayout selected = newWorld ? ErdtreeSnapshotInstaller.selectLayout(level) : null;
             SanctuaryLayout layout = selected == null
                 ? data.initialize(level.getSeed(), sampler)
                 : data.initializeSelected(level.getSeed(), selected);
+            SnapshotProgress.stage("核对地形快照");
             var result = ErdtreeSnapshotInstaller.install(level, data, layout, newWorld);
+            SnapshotProgress.terrainResult(result);
             pending.remove(level);
             if (!result.injected()) {
                 SanctuaryRuntime.unmarkOverworldSource(level.getChunkSource().getGenerator().getBiomeSource());
