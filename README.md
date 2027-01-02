@@ -1,23 +1,12 @@
-<div align="center">
+# [![云游四海 · 圣名之城 · CITY OF THE HOLY NAME](docs/plaincraft-cover.png)](docs/gallery/city.stl)
 
-# 🏛️ 云游四海 · 圣名之城
+**[云游四海](https://github.com/My-World-Traveling-the-World)**　·　Minecraft 1.21.1　·　Fabric　·　Java 21　·　[`0.2.8`](gradle.properties)
 
-### PlainCraft Holy Name City
+沿月牙灯桥走进八街灯市，推开花信街的两扇门，或沿石径登上钟山。图鉴里的 **423 条步行路线**可以逐段回看，搜门牌可直接查看屋内陈设。
 
-**穿过月牙灯桥，到北垣上街看猎户的标靶与彩窗，再沿花廊登上钟山。**
+[文档中心](docs/README.md)　·　[快照安装与定位](docs/guide/gameplay.md)　·　[已知问题](docs/maintenance/known-issues.md)　·　[制作记录](TASKS.md)
 
-[![Version](https://img.shields.io/badge/Version-0.2.8-gold?style=flat-square)](gradle.properties)
-[![Mod ID](https://img.shields.io/badge/Mod%20ID-ac__nailong__1-4a90e2?style=flat-square)](src/main/resources/fabric.mod.json)
-[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-62b47a?style=flat-square)](https://www.minecraft.net/)
-[![Fabric Loader](https://img.shields.io/badge/Fabric%20Loader-%3E%3D0.16.0-dbd0b4?style=flat-square)](https://fabricmc.net/)
-[![Java](https://img.shields.io/badge/Java-21-orange?style=flat-square)](https://adoptium.net/)
-[![License](https://img.shields.io/badge/License-%E6%9C%AA%E5%A3%B0%E6%98%8E-lightgrey?style=flat-square)](docs/maintenance/known-issues.md)
-[![GitHub Stars](https://img.shields.io/github/stars/My-World-Traveling-the-World/PlainCraft-Holy-Name-City?style=flat-square)](https://github.com/My-World-Traveling-the-World/PlainCraft-Holy-Name-City/stargazers)
-[![GitHub Issues](https://img.shields.io/github/issues/My-World-Traveling-the-World/PlainCraft-Holy-Name-City?style=flat-square)](https://github.com/My-World-Traveling-the-World/PlainCraft-Holy-Name-City/issues)
-
-[文档中心](docs/README.md) · [快照安装与定位](docs/guide/gameplay.md) · [已知问题](docs/maintenance/known-issues.md) · [制作记录](TASKS.md) · [云游四海主页](https://github.com/My-World-Traveling-the-World)
-
-</div>
+**进城前的加载进度**　城市按每个存档的选址搬迁。创建世界时，菜单先显示已写入的区域，再显示远景小节进度。与黄金树合装时，两座巨构依次写入远景数据库。[导入记录](HANDOFF.md)
 
 ## 🏛️ 八街灯市 · V2 第二十七轮
 
@@ -161,8 +150,4 @@ flowchart TD
 
 ---
 
-## 🧩 云游四海生态
-
-- 🌏 **[云游四海组织主页](https://github.com/My-World-Traveling-the-World)** — Minecraft 1.21.1 Fabric 模组索引与世界生成架构总览
-- 🔌 **[PlainCraft-Worldgen-API](https://github.com/My-World-Traveling-the-World/PlainCraft-Worldgen-API)** — 公共世界生成与负载协同前置契约（`roadweaver_api`）
-- 🌊 **[Streams-Reflowing](https://github.com/My-World-Traveling-the-World/Streams-Reflowing)** → 🏯 **[PlainCraft-Great-Wall](https://github.com/My-World-Traveling-the-World/PlainCraft-Great-Wall)** → 🛤️ **[Roadweaver-Remastered](https://github.com/My-World-Traveling-the-World/Roadweaver-Remastered)** — 主世界严格串行生成核心三部曲
+[公开项目目录](https://github.com/My-World-Traveling-the-World/.github/blob/main/README.md)　·　[黄金树圣域](https://github.com/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary)　·　[万里长城](https://github.com/My-World-Traveling-the-World/PlainCraft-Great-Wall)　·　[许可未声明](src/main/resources/fabric.mod.json)
