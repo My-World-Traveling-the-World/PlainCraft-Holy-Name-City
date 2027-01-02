@@ -70,7 +70,7 @@ public final class ErdtreeSnapshotInstaller {
                 if (!acceptable(candidate, golden)) {
                     continue;
                 }
-                double error = boundaryError(level, manifest, candidate);
+                double error = boundaryError(level, manifest, candidate, bestError);
                 if (error < bestError) {
                     bestError = error;
                     best = candidate;
@@ -83,7 +83,7 @@ public final class ErdtreeSnapshotInstaller {
                     if (golden != null && distance(candidate, golden) < MIN_GOLDEN_SEPARATION) {
                         continue;
                     }
-                    double error = boundaryError(level, manifest, candidate);
+                    double error = boundaryError(level, manifest, candidate, bestError);
                     if (error < bestError) {
                         bestError = error;
                         best = candidate;
@@ -135,7 +135,7 @@ public final class ErdtreeSnapshotInstaller {
             double bestError = Double.POSITIVE_INFINITY;
             for (int i = 0; i < 64; i++) {
                 SanctuaryLayout candidate = SanctuaryLayout.goldenCandidate(level.getSeed(), i);
-                double error = boundaryError(level, manifest, candidate);
+                double error = boundaryError(level, manifest, candidate, bestError);
                 if (error < bestError) {
                     best = candidate;
                     bestError = error;
@@ -175,9 +175,10 @@ public final class ErdtreeSnapshotInstaller {
         return difference >= MIN_GOLDEN_ANGLE;
     }
 
-    private static double boundaryError(ServerLevel level, Manifest manifest, SanctuaryLayout candidate) {
+    private static double boundaryError(ServerLevel level, Manifest manifest, SanctuaryLayout candidate, double bestError) {
         double error = 0.0;
-        for (int sample = 0; sample < 32; sample++) {
+        // 平方误差只增不减，达到现有最优值即可返回，平分时保留先遍历到的中心。
+        for (int sample = 0; sample < 32 && error < bestError; sample++) {
             int[] offset = manifest.boundaryOffset(sample);
             int blockX = candidate.centerX() + offset[0];
             int blockZ = candidate.centerZ() + offset[1];

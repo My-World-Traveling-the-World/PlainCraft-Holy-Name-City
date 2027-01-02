@@ -6,7 +6,7 @@
 
 **穿过月牙灯桥，到北垣上街看猎户的标靶与彩窗，再沿花廊登上钟山。**
 
-[![Version](https://img.shields.io/badge/Version-0.2.6-gold?style=flat-square)](gradle.properties)
+[![Version](https://img.shields.io/badge/Version-0.2.8-gold?style=flat-square)](gradle.properties)
 [![Mod ID](https://img.shields.io/badge/Mod%20ID-ac__nailong__1-4a90e2?style=flat-square)](src/main/resources/fabric.mod.json)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-62b47a?style=flat-square)](https://www.minecraft.net/)
 [![Fabric Loader](https://img.shields.io/badge/Fabric%20Loader-%3E%3D0.16.0-dbd0b4?style=flat-square)](https://fabricmc.net/)
@@ -92,7 +92,7 @@
 
 ## 🧭 在新世界找到圣名之城
 
-圣名之城是独立的 Fabric 模组，可与黄金树圣域一同安装。客户端使用模组 `0.2.6` 和第二十七轮「八街灯市」地形副本。整合包另行提供游戏用的 MCA 快照，含 16 个区域文件、12,892 个区块。当前暂停 Voxy 远景自动导入。[V2 快照安装说明](快照安装说明.md)
+圣名之城是独立的 Fabric 模组，可与黄金树圣域一同安装。客户端使用模组 `0.2.8` 和第二十七轮「八街灯市」地形副本。整合包另行提供游戏用的 MCA 快照，含 16 个区域文件、12,892 个区块。Voxy 按本城独立的快照和存档中心导入远景。[V2 快照安装说明](快照安装说明.md)
 
 1. 安装模组和下方列出的必需依赖，将城市快照的 `manifest.json` 和 `region/` 放入 `config/plaincraft_ac_nailong_1_snapshot/active/`。[快照目录与存档标记](docs/guide/gameplay.md)
 2. 创建新世界，进入主世界。具有 **OP 等级 2** 权限的玩家可用 `/holy_name_city locate` 查询城心的 X、Z 坐标。别名为 `/ac_nailong_1 sanctuary locate`。
